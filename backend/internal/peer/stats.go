@@ -80,14 +80,27 @@ func (s *Service) SyncStats(ctx context.Context) (int, error) {
 		updated++
 	}
 
+	s.pruneStats(ctx, now)
+	return updated, nil
+}
+
+// pruneStats drops samples and hourly rows older than a year, at most once an hour.
+// The 15s sync used to run this delete on every tick.
+func (s *Service) pruneStats(ctx context.Context, now time.Time) {
+	s.pruneMu.Lock()
+	if !s.lastPrune.IsZero() && now.Sub(s.lastPrune) < time.Hour {
+		s.pruneMu.Unlock()
+		return
+	}
+	s.lastPrune = now
+	s.pruneMu.Unlock()
+
 	_, _ = s.DB.ExecContext(ctx, `
 		DELETE FROM peer_stats_samples
 		WHERE sampled_at < UTC_TIMESTAMP(6) - INTERVAL 365 DAY`)
 	_, _ = s.DB.ExecContext(ctx, `
 		DELETE FROM peer_stats_hourly
 		WHERE hour_start < UTC_TIMESTAMP() - INTERVAL 365 DAY`)
-
-	return updated, nil
 }
 
 func deltaBytes(prev, cur uint64) uint64 {

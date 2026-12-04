@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/TomasPetrik/vpn/backend/internal/config"
 	"github.com/TomasPetrik/vpn/backend/internal/wg"
@@ -19,10 +21,12 @@ var ErrNotFound = errors.New("not_found")
 var ErrInvalidKey = errors.New("invalid_public_key")
 
 type Service struct {
-	DB     *sql.DB
-	Cfg    *config.Config
-	WG     wg.Driver
-	hourly hourlyState
+	DB        *sql.DB
+	Cfg       *config.Config
+	WG        wg.Driver
+	hourly    hourlyState
+	pruneMu   sync.Mutex
+	lastPrune time.Time
 }
 
 type ConfigResponse struct {

@@ -120,6 +120,13 @@ func (h *Handler) DashboardPanel(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (h *Handler) ServiceCheck(w http.ResponseWriter, r *http.Request) {
+	_ = h.Tmpl.ExecuteTemplate(w, "service.html", map[string]any{
+		"View": h.loadServiceCheck(),
+		"CSRF": csrfFrom(r),
+	})
+}
+
 func (h *Handler) countUsersAndDevices() (users, devices int) {
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&users)
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM devices`).Scan(&devices)

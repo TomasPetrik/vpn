@@ -1,0 +1,85 @@
+{{template "header" .}}
+<div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem;margin-bottom:.75rem">
+  <div>
+    <h1>Service</h1>
+    <p class="page-intro" style="margin-bottom:0">Disk, memory and the files and tables that grow.</p>
+  </div>
+</div>
+
+<div class="kpi-grid">
+  <div class="stat">
+    <div>
+      <p class="label">Disk</p>
+      <p class="value">{{printf "%.0f" .View.DiskPct}}%</p>
+      <p class="label" style="margin-top:.35rem">{{.View.DiskUsed}} used · {{.View.DiskFree}} free of {{.View.DiskTotal}}</p>
+      <div class="ua-track" style="margin-top:.55rem"><div class="ua-fill{{if eq .View.DiskTone "over"}} over{{else if eq .View.DiskTone "near"}} near{{end}}" style="width:{{printf "%.1f" .View.DiskPct}}%"></div></div>
+    </div>
+  </div>
+  <div class="stat">
+    <div>
+      <p class="label">Memory</p>
+      <p class="value">{{printf "%.0f" .View.MemPct}}%</p>
+      <p class="label" style="margin-top:.35rem">{{.View.MemUsed}} used · {{.View.MemAvail}} available of {{.View.MemTotal}}</p>
+    </div>
+  </div>
+  <div class="stat">
+    <div>
+      <p class="label">Load</p>
+      <p class="value" style="font-size:1.25rem">{{.View.Load1}}</p>
+      <p class="label" style="margin-top:.35rem">{{.View.Load5}} · {{.View.Load15}} (1 / 5 / 15 min)</p>
+    </div>
+  </div>
+</div>
+
+{{range .View.Notes}}
+<p class="muted" style="margin:0 0 .6rem">{{.}}</p>
+{{end}}
+
+<div class="card" style="max-width:none;margin-bottom:1rem">
+  <h2>Database</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Table</th><th>Size</th><th>Rows</th><th>From</th><th>Latest</th><th>Pace</th><th>Kept a year</th></tr>
+      </thead>
+      <tbody>
+        {{range .View.Tables}}
+        <tr>
+          <td>{{.Name}}{{if .Note}}<div class="muted">{{.Note}}</div>{{end}}</td>
+          <td>{{.Size}}</td>
+          <td>{{.Rows}}</td>
+          <td>{{if .Oldest}}{{.Oldest}}{{else}}—{{end}}</td>
+          <td>{{if .Newest}}{{.Newest}}{{else}}—{{end}}</td>
+          <td>{{if .Daily}}{{.Daily}}{{else}}—{{end}}</td>
+          <td>{{if .Year}}{{.Year}}{{else}}—{{end}}</td>
+        </tr>
+        {{else}}
+        <tr><td colspan="7" class="muted">No tables.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card" style="max-width:none">
+  <h2>Files in /opt/vpn-api</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Name</th><th>Size</th><th></th></tr>
+      </thead>
+      <tbody>
+        {{range .View.Files}}
+        <tr>
+          <td><code>{{.Name}}</code></td>
+          <td>{{.Size}}</td>
+          <td class="muted">{{.Note}}</td>
+        </tr>
+        {{else}}
+        <tr><td colspan="3" class="muted">Nothing readable.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</div>
+{{template "footer" .}}

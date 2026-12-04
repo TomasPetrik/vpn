@@ -38,6 +38,8 @@ if ! curl -fsS -o /dev/null -w 'healthz %{http_code}\n' http://127.0.0.1:8090/he
   exit 1
 fi
 systemctl is-active vpn-api
+# Keep the live binary and one rollback. Dated vpn-api.bak.* copies are leftovers.
+rm -f /opt/vpn-api/vpn-api.new /opt/vpn-api/vpn-api.bak.*
 EOF
 
 echo "vpn-api restarted on $HOST. WireGuard and wstunnel were left running."

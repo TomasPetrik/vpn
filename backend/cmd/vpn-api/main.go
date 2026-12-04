@@ -226,6 +226,7 @@ func runServe(log *slog.Logger) error {
 	mux.Handle("POST /admin/limits", adminH.RequireAuth(http.HandlerFunc(adminH.LimitsPost)))
 	mux.Handle("POST /admin/users/{id}/limits", adminH.RequireAuth(http.HandlerFunc(adminH.UserLimitsPost)))
 	mux.Handle("POST /admin/devices/{id}/limits", adminH.RequireAuth(http.HandlerFunc(adminH.DeviceLimitsPost)))
+	mux.Handle("GET /admin/service", adminH.RequireAuth(http.HandlerFunc(adminH.ServiceCheck)))
 	mux.Handle("GET /admin/database", adminH.RequireAuth(http.HandlerFunc(adminH.DatabaseIndex)))
 	mux.Handle("GET /admin/database/{table}", adminH.RequireAuth(http.HandlerFunc(adminH.DatabaseTable)))
 
