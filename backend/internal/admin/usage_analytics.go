@@ -19,9 +19,6 @@ const usageCapBytes = 5 * 1024 * 1024 * 1024
 // Keepalive / idle samples stay out so they cannot pull the average down.
 const activeHourMinRX = 1 << 20 // 1 MiB
 
-// peer stats are sampled about every 15s (same interval as usage.LoadSpeed).
-const sampleIntervalSec = 15.0
-
 type usageWindowStats struct {
 	RX, TX      uint64
 	RXHuman     string
@@ -70,83 +67,118 @@ type deviceUsageRow struct {
 }
 
 type usageAnalyticsView struct {
-	Range            string
-	RangeLabel       string
-	ShownLabel       string
-	Ranges           []usageRangeOpt
-	Devices          []deviceUsageRow
-	CapHuman         string
-	DeviceCount      int
-	ActiveDevices    int
-	NearCap          int
-	OverCap          int
-	TotalRXHuman     string
-	TotalTXHuman     string
-	AvgPeakLabel     string
-	BestPeakLabel    string
+	Pending       bool
+	Range         string
+	RangeLabel    string
+	ShownLabel    string
+	Ranges        []usageRangeOpt
+	Devices       []deviceUsageRow
+	CapHuman      string
+	DeviceCount   int
+	ActiveDevices int
+	NearCap       int
+	OverCap       int
+	TotalRXHuman  string
+	TotalTXHuman  string
+	AvgPeakLabel  string
+	BestPeakLabel string
 }
 
 func (h *Handler) AnalyticsUsage(w http.ResponseWriter, r *http.Request) {
 	selected := parseUsageRanges(r)
 	persistUsageRanges(w, selected)
+	view := usageShell(selected)
+	q := url.Values{}
+	q.Set("ranges", joinUsageRanges(selected))
+	_ = h.Tmpl.ExecuteTemplate(w, "analytics.html", map[string]any{
+		"View":        view,
+		"FragmentURL": "/admin/fragment/usage?" + q.Encode(),
+		"CSRF":        csrfFrom(r),
+	})
+}
+
+func (h *Handler) AnalyticsUsagePanel(w http.ResponseWriter, r *http.Request) {
+	selected := parseUsageRanges(r)
 	view, err := h.loadUsageAnalytics(r.Context(), selected)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	_ = h.Tmpl.ExecuteTemplate(w, "analytics.html", map[string]any{
+	if view.Pending {
+		writePending(w)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = h.Tmpl.ExecuteTemplate(w, "usage_panel", map[string]any{
 		"View": view,
-		"CSRF": csrfFrom(r),
 	})
+}
+
+func usageShell(selected map[string]bool) usageAnalyticsView {
+	rangeKey := widestUsageRange(selected)
+	return usageAnalyticsView{
+		Range:      rangeKey,
+		RangeLabel: usageRangeLabel(rangeKey),
+		ShownLabel: usageShownLabel(selected),
+		Ranges:     usageRangeOptions(selected),
+		CapHuman:   humanBytes(usageCapBytes),
+	}
+}
+
+// usageBounds are hour-aligned so each window is an exact set of hourly rollup rows.
+// end is the start of the next UTC hour (exclusive).
+func usageBounds(now time.Time) (end, since24, since3, since7, since30, sinceLife time.Time) {
+	end = now.UTC().Truncate(time.Hour).Add(time.Hour)
+	since24 = end.Add(-24 * time.Hour)
+	since3 = end.Add(-72 * time.Hour)
+	since7 = end.Add(-7 * 24 * time.Hour)
+	since30 = end.Add(-30 * 24 * time.Hour)
+	sinceLife = end.Add(-365 * 24 * time.Hour)
+	return end, since24, since3, since7, since30, sinceLife
+}
+
+func usageScanStart(selected map[string]bool, _, since24, since3, since7, since30, sinceLife time.Time) time.Time {
+	switch widestUsageRange(selected) {
+	case "life":
+		return sinceLife
+	case "1m":
+		return since30
+	case "7d":
+		return since7
+	case "3d":
+		return since3
+	default:
+		return since24
+	}
 }
 
 func (h *Handler) loadUsageAnalytics(ctx context.Context, selected map[string]bool) (usageAnalyticsView, error) {
 	rangeKey := widestUsageRange(selected)
-	now := time.Now().UTC()
-	until := now
-	since24h := now.Add(-24 * time.Hour)
-	since3d := now.Add(-3 * 24 * time.Hour)
-	since7d := now.Add(-7 * 24 * time.Hour)
-	since30d := now.Add(-30 * 24 * time.Hour)
+	ready, err := h.rollupReady()
+	if err != nil {
+		return usageAnalyticsView{}, err
+	}
+	if !ready {
+		return usageAnalyticsView{
+			Pending:    true,
+			Range:      rangeKey,
+			RangeLabel: usageRangeLabel(rangeKey),
+			ShownLabel: usageShownLabel(selected),
+			Ranges:     usageRangeOptions(selected),
+			CapHuman:   humanBytes(usageCapBytes),
+		}, nil
+	}
 
-	rows, err := h.DB.QueryContext(ctx, `
-		SELECT
-			d.id,
-			d.platform,
-			COALESCE(d.model, ''),
-			COALESCE(NULLIF(TRIM(d.last_client_country), ''), '?'),
-			COALESCE(DATE_FORMAT(d.last_seen_at, '%Y-%m-%d %H:%i:%s'), ''),
-			COALESCE(SUM(CASE WHEN s.sampled_at >= ? THEN s.rx_delta ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN s.sampled_at >= ? THEN s.tx_delta ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN s.sampled_at >= ? THEN s.rx_delta ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN s.sampled_at >= ? THEN s.tx_delta ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN s.sampled_at >= ? THEN s.rx_delta ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN s.sampled_at >= ? THEN s.tx_delta ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN s.sampled_at >= ? THEN s.rx_delta ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN s.sampled_at >= ? THEN s.tx_delta ELSE 0 END), 0),
-			COALESCE(SUM(s.rx_delta), 0),
-			COALESCE(SUM(s.tx_delta), 0)
-		FROM devices d
-		LEFT JOIN wireguard_peers p ON p.device_id = d.id
-		LEFT JOIN peer_stats_samples s
-			ON s.peer_id = p.id
-			AND s.sampled_at < ?
-		GROUP BY d.id, d.platform, d.model, d.last_client_country, d.last_seen_at`,
-		since24h, since24h,
-		since3d, since3d,
-		since7d, since7d,
-		since30d, since30d,
-		until,
+	end, since24h, since3d, since7d, since30d, sinceLife := usageBounds(time.Now())
+	scanFrom := usageScanStart(selected, end, since24h, since3d, since7d, since30d, sinceLife)
+	rows, err := h.DB.QueryContext(ctx, usageHourlySQL(),
+		usageHourlyArgs(since24h, since3d, since7d, since30d, scanFrom, end)...,
 	)
 	if err != nil {
 		return usageAnalyticsView{}, err
 	}
 	defer rows.Close()
-
-	speeds, err := h.loadPeriodPeakSpeeds(ctx, until, since24h, since3d, since7d, since30d)
-	if err != nil {
-		return usageAnalyticsView{}, err
-	}
 
 	out := usageAnalyticsView{
 		Range:      rangeKey,
@@ -165,10 +197,16 @@ func (h *Handler) loadUsageAnalytics(ctx context.Context, selected map[string]bo
 			id, platform, model, country, lastSeenRaw string
 			rx24, tx24, rx3, tx3, rx7, tx7            uint64
 			rx30, tx30, rxAll, txAll                  uint64
+			p24, p3, p7, p30, pAll                    peakCols
 		)
 		if err := rows.Scan(
 			&id, &platform, &model, &country, &lastSeenRaw,
 			&rx24, &tx24, &rx3, &tx3, &rx7, &tx7, &rx30, &tx30, &rxAll, &txAll,
+			&p24.sum, &p24.best, &p24.n,
+			&p3.sum, &p3.best, &p3.n,
+			&p7.sum, &p7.best, &p7.n,
+			&p30.sum, &p30.best, &p30.n,
+			&pAll.sum, &pAll.best, &pAll.n,
 		); err != nil {
 			return usageAnalyticsView{}, err
 		}
@@ -193,7 +231,13 @@ func (h *Handler) loadUsageAnalytics(ctx context.Context, selected map[string]bo
 		w30 := makeWindowStats(rx30, tx30)
 		wall := makeWindowStats(rxAll, txAll)
 		headerWindow := selectedWindow(rangeKey, w24, w3, w7, w30, wall)
-		byPeriod := speeds[id]
+		byPeriod := map[string]hourlyPeakSpeed{
+			"24h":  p24.speed(),
+			"3d":   p3.speed(),
+			"7d":   p7.speed(),
+			"1m":   p30.speed(),
+			"life": pAll.speed(),
+		}
 		visible := visibleUsageBars(selected, byPeriod, w24, w3, w7, w30, wall)
 		sp := byPeriod[rangeKey]
 		row := deviceUsageRow{
@@ -429,92 +473,93 @@ type hourlyPeakSpeed struct {
 	Hours                    int
 }
 
-// loadPeriodPeakSpeeds returns, per device and window, the average and best
-// hourly download peaks. An hour counts only when it downloaded at least 1 MiB,
-// so idle time does not lower the average. The hour's peak is its fastest ~15s sample.
-func (h *Handler) loadPeriodPeakSpeeds(ctx context.Context, until, since24h, since3d, since7d, since30d time.Time) (map[string]map[string]hourlyPeakSpeed, error) {
-	rows, err := h.DB.QueryContext(ctx, `
-		SELECT p.device_id,
-			DATE_FORMAT(MIN(s.sampled_at), '%Y-%m-%d %H:%i:%s'),
-			CAST(MAX(s.rx_delta) AS DOUBLE)
-		FROM peer_stats_samples s
-		JOIN wireguard_peers p ON p.id = s.peer_id
-		WHERE s.sampled_at < ?
-		GROUP BY p.device_id, DATE_FORMAT(s.sampled_at, '%Y-%m-%d %H')
-		HAVING SUM(s.rx_delta) >= ?`, until, activeHourMinRX)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
+type peakCols struct {
+	sum, best float64
+	n         int64
+}
 
-	type acc struct {
-		sum  float64
-		best float64
-		n    int
+func (p peakCols) speed() hourlyPeakSpeed {
+	avg := 0.0
+	if p.n > 0 {
+		avg = math.Round((p.sum/float64(p.n))*100) / 100
 	}
-	add := func(a *acc, peak float64) {
-		mbps := bytesDeltaToMBps(peak)
-		a.sum += mbps
-		a.n++
-		if mbps > a.best {
-			a.best = mbps
-		}
-	}
-	raw := map[string]map[string]*acc{}
-	ensure := func(id, key string) *acc {
-		byKey := raw[id]
-		if byKey == nil {
-			byKey = map[string]*acc{}
-			raw[id] = byKey
-		}
-		a := byKey[key]
-		if a == nil {
-			a = &acc{}
-			byKey[key] = a
-		}
-		return a
-	}
+	return hourlyPeakSpeed{AvgDown: avg, BestDown: p.best, Hours: int(p.n)}
+}
 
-	for rows.Next() {
-		var id, hourRaw string
-		var peak float64
-		if err := rows.Scan(&id, &hourRaw, &peak); err != nil {
-			return nil, err
-		}
-		hour, err := time.ParseInLocation("2006-01-02 15:04:05", hourRaw, time.UTC)
-		if err != nil {
-			continue
-		}
-		add(ensure(id, "life"), peak)
-		if !hour.Before(since30d) {
-			add(ensure(id, "1m"), peak)
-		}
-		if !hour.Before(since7d) {
-			add(ensure(id, "7d"), peak)
-		}
-		if !hour.Before(since3d) {
-			add(ensure(id, "3d"), peak)
-		}
-		if !hour.Before(since24h) {
-			add(ensure(id, "24h"), peak)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
+// usageHourlySQL returns one row per device. Bytes and hourly peaks come from
+// peer_stats_hourly, limited to the widest selected window.
+func usageHourlySQL() string {
+	return `
+		SELECT
+			d.id,
+			d.platform,
+			COALESCE(d.model, ''),
+			COALESCE(NULLIF(TRIM(d.last_client_country), ''), '?'),
+			COALESCE(DATE_FORMAT(d.last_seen_at, '%Y-%m-%d %H:%i:%s'), ''),
+			COALESCE(a.rx24, 0), COALESCE(a.tx24, 0),
+			COALESCE(a.rx3, 0), COALESCE(a.tx3, 0),
+			COALESCE(a.rx7, 0), COALESCE(a.tx7, 0),
+			COALESCE(a.rx30, 0), COALESCE(a.tx30, 0),
+			COALESCE(a.rx_all, 0), COALESCE(a.tx_all, 0),
+			COALESCE(a.p24_sum, 0), COALESCE(a.p24_best, 0), COALESCE(a.p24_n, 0),
+			COALESCE(a.p3_sum, 0), COALESCE(a.p3_best, 0), COALESCE(a.p3_n, 0),
+			COALESCE(a.p7_sum, 0), COALESCE(a.p7_best, 0), COALESCE(a.p7_n, 0),
+			COALESCE(a.p30_sum, 0), COALESCE(a.p30_best, 0), COALESCE(a.p30_n, 0),
+			COALESCE(a.pall_sum, 0), COALESCE(a.pall_best, 0), COALESCE(a.pall_n, 0)
+		FROM devices d
+		LEFT JOIN (
+			SELECT
+				device_id,
+				SUM(CASE WHEN hour_start >= ? THEN rx ELSE 0 END) AS rx24,
+				SUM(CASE WHEN hour_start >= ? THEN tx ELSE 0 END) AS tx24,
+				SUM(CASE WHEN hour_start >= ? THEN rx ELSE 0 END) AS rx3,
+				SUM(CASE WHEN hour_start >= ? THEN tx ELSE 0 END) AS tx3,
+				SUM(CASE WHEN hour_start >= ? THEN rx ELSE 0 END) AS rx7,
+				SUM(CASE WHEN hour_start >= ? THEN tx ELSE 0 END) AS tx7,
+				SUM(CASE WHEN hour_start >= ? THEN rx ELSE 0 END) AS rx30,
+				SUM(CASE WHEN hour_start >= ? THEN tx ELSE 0 END) AS tx30,
+				SUM(rx) AS rx_all,
+				SUM(tx) AS tx_all,
+				SUM(CASE WHEN hour_start >= ? AND rx >= ? THEN ROUND(peak / 15.0 / 1000000.0, 2) ELSE 0 END) AS p24_sum,
+				MAX(CASE WHEN hour_start >= ? AND rx >= ? THEN ROUND(peak / 15.0 / 1000000.0, 2) ELSE 0 END) AS p24_best,
+				SUM(CASE WHEN hour_start >= ? AND rx >= ? THEN 1 ELSE 0 END) AS p24_n,
+				SUM(CASE WHEN hour_start >= ? AND rx >= ? THEN ROUND(peak / 15.0 / 1000000.0, 2) ELSE 0 END) AS p3_sum,
+				MAX(CASE WHEN hour_start >= ? AND rx >= ? THEN ROUND(peak / 15.0 / 1000000.0, 2) ELSE 0 END) AS p3_best,
+				SUM(CASE WHEN hour_start >= ? AND rx >= ? THEN 1 ELSE 0 END) AS p3_n,
+				SUM(CASE WHEN hour_start >= ? AND rx >= ? THEN ROUND(peak / 15.0 / 1000000.0, 2) ELSE 0 END) AS p7_sum,
+				MAX(CASE WHEN hour_start >= ? AND rx >= ? THEN ROUND(peak / 15.0 / 1000000.0, 2) ELSE 0 END) AS p7_best,
+				SUM(CASE WHEN hour_start >= ? AND rx >= ? THEN 1 ELSE 0 END) AS p7_n,
+				SUM(CASE WHEN hour_start >= ? AND rx >= ? THEN ROUND(peak / 15.0 / 1000000.0, 2) ELSE 0 END) AS p30_sum,
+				MAX(CASE WHEN hour_start >= ? AND rx >= ? THEN ROUND(peak / 15.0 / 1000000.0, 2) ELSE 0 END) AS p30_best,
+				SUM(CASE WHEN hour_start >= ? AND rx >= ? THEN 1 ELSE 0 END) AS p30_n,
+				SUM(CASE WHEN rx >= ? THEN ROUND(peak / 15.0 / 1000000.0, 2) ELSE 0 END) AS pall_sum,
+				MAX(CASE WHEN rx >= ? THEN ROUND(peak / 15.0 / 1000000.0, 2) ELSE 0 END) AS pall_best,
+				SUM(CASE WHEN rx >= ? THEN 1 ELSE 0 END) AS pall_n
+			FROM (
+				SELECT p.device_id, h.hour_start,
+					SUM(h.rx_delta) AS rx,
+					SUM(h.tx_delta) AS tx,
+					MAX(h.max_rx_delta) AS peak
+				FROM peer_stats_hourly h
+				JOIN wireguard_peers p ON p.id = h.peer_id
+				WHERE h.hour_start >= ? AND h.hour_start < ?
+				GROUP BY p.device_id, h.hour_start
+			) hours
+			GROUP BY device_id
+		) a ON a.device_id = d.id`
+}
 
-	out := make(map[string]map[string]hourlyPeakSpeed, len(raw))
-	for id, byKey := range raw {
-		out[id] = map[string]hourlyPeakSpeed{}
-		for key, a := range byKey {
-			avg := 0.0
-			if a.n > 0 {
-				avg = math.Round((a.sum/float64(a.n))*100) / 100
-			}
-			out[id][key] = hourlyPeakSpeed{AvgDown: avg, BestDown: a.best, Hours: a.n}
-		}
+func usageHourlyArgs(since24, since3, since7, since30, scanFrom, end time.Time) []any {
+	minRX := activeHourMinRX
+	args := make([]any, 0, 40)
+	for _, since := range []time.Time{since24, since3, since7, since30} {
+		args = append(args, since, since)
 	}
-	return out, nil
+	for _, since := range []time.Time{since24, since3, since7, since30} {
+		args = append(args, since, minRX, since, minRX, since, minRX)
+	}
+	args = append(args, minRX, minRX, minRX, scanFrom, end)
+	return args
 }
 
 func usageTone(windows ...usageWindowStats) string {
@@ -554,14 +599,6 @@ func makeWindowStats(rx, tx uint64) usageWindowStats {
 		NearCap:     rx >= uint64(float64(usageCapBytes)*0.8),
 		OverCap:     rx >= usageCapBytes,
 	}
-}
-
-func bytesDeltaToMBps(delta float64) float64 {
-	if delta <= 0 {
-		return 0
-	}
-	mbps := delta / sampleIntervalSec / 1_000_000.0
-	return math.Round(mbps*100) / 100
 }
 
 func sortDeviceUsage(list []deviceUsageRow, sortKey string) {

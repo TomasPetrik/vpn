@@ -36,56 +36,83 @@ type rankedItem struct {
 }
 
 type analyticsView struct {
-	RangeKey           string
-	Ranges             []analyticsRange
-	TotalRX            uint64
-	TotalTX            uint64
-	TotalRXHuman       string
-	TotalTXHuman       string
-	TotalHuman         string
-	Handshakes         int64
-	ActivePeers        int64
-	Devices            int64
-	AvgDownMBps           string
-	AvgUpMBps             string
-	ActiveAvgDownMBps     string
-	ActiveAvgUpMBps       string
-	MaxDownMBps           string
-	MaxUpMBps             string
-	CurrentDownMBps       string
-	CurrentUpMBps         string
-	SeriesJSON            template.JS
-	SpeedSeriesJSON       template.JS
-	Routes                []rankedItem
-	Platforms             []rankedItem
-	Versions              []rankedItem
-	ClientCountry         string
-	ServerCountry         string
-	RouteLabel            string
+	Pending           bool
+	RangeKey          string
+	Ranges            []analyticsRange
+	TotalRX           uint64
+	TotalTX           uint64
+	TotalRXHuman      string
+	TotalTXHuman      string
+	TotalHuman        string
+	Handshakes        int64
+	ActivePeers       int64
+	Devices           int64
+	AvgDownMBps       string
+	AvgUpMBps         string
+	ActiveAvgDownMBps string
+	ActiveAvgUpMBps   string
+	MaxDownMBps       string
+	MaxUpMBps         string
+	CurrentDownMBps   string
+	CurrentUpMBps     string
+	SeriesJSON        template.JS
+	SpeedSeriesJSON   template.JS
+	Routes            []rankedItem
+	Platforms         []rankedItem
+	Versions          []rankedItem
+	ClientCountry     string
+	ServerCountry     string
+	RouteLabel        string
+}
+
+func statusRanges() []analyticsRange {
+	return []analyticsRange{
+		{Key: "24h", Label: "24h"},
+		{Key: "7d", Label: "7d"},
+		{Key: "30d", Label: "30d"},
+	}
+}
+
+func (h *Handler) rollupReady() (bool, error) {
+	if h.Peers == nil {
+		return false, nil
+	}
+	return h.Peers.HourlyReady()
 }
 
 func (h *Handler) loadAnalytics(r *http.Request, deviceID string) (analyticsView, error) {
 	rangeKey := r.URL.Query().Get("range")
-	series, err := usage.Load(r.Context(), h.DB, deviceID, rangeKey, time.Now().UTC())
-	if err != nil {
-		return analyticsView{}, err
-	}
 	now := time.Now().UTC()
-	speed, err := usage.LoadSpeed(r.Context(), h.DB, deviceID, series.Range, now)
-	if err != nil {
-		return analyticsView{}, err
+	// Fleet status used to scan peer_stats_samples several times. That table is
+	// one row every 15s per peer, so the dashboard waits on the hourly rollup
+	// and then reads one row per hour.
+	if deviceID == "" {
+		ready, err := h.rollupReady()
+		if err != nil {
+			return analyticsView{}, err
+		}
+		if !ready {
+			ar := usage.ParseRange(rangeKey, now)
+			return analyticsView{Pending: true, RangeKey: ar.Key, Ranges: statusRanges()}, nil
+		}
 	}
-	speedSeries, err := usage.LoadSpeedSeries(r.Context(), h.DB, deviceID, series.Range, now)
+	var (
+		series      usage.Series
+		speed       usage.Speed
+		speedSeries []usage.SpeedPoint
+		err         error
+	)
+	if deviceID == "" {
+		series, speed, speedSeries, err = usage.LoadPanelHourly(r.Context(), h.DB, rangeKey, now)
+	} else {
+		series, speed, speedSeries, err = usage.LoadPanel(r.Context(), h.DB, deviceID, rangeKey, now)
+	}
 	if err != nil {
 		return analyticsView{}, err
 	}
 	v := analyticsView{
-		RangeKey: series.Range,
-		Ranges: []analyticsRange{
-			{Key: "24h", Label: "24h"},
-			{Key: "7d", Label: "7d"},
-			{Key: "30d", Label: "30d"},
-		},
+		RangeKey:          series.Range,
+		Ranges:            statusRanges(),
 		TotalRX:           series.TotalRxBytes,
 		TotalTX:           series.TotalTxBytes,
 		Handshakes:        series.TotalHandshakes,

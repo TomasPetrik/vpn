@@ -2,8 +2,8 @@ package admin
 
 import (
 	"database/sql"
-	"html/template"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -11,13 +11,14 @@ import (
 	"github.com/TomasPetrik/vpn/backend/internal/appupdate"
 	"github.com/TomasPetrik/vpn/backend/internal/config"
 	"github.com/TomasPetrik/vpn/backend/internal/peer"
+	"github.com/TomasPetrik/vpn/backend/internal/usage"
 )
 
 type Handler struct {
 	Store   *Store
 	DB      *sql.DB
 	Updates *appupdate.Service
-	Tmpl    *template.Template
+	Tmpl    *LiveTemplates
 	Cfg     *config.Config
 	Peers   *peer.Service
 }
@@ -93,17 +94,42 @@ func (h *Handler) RequireAuth(next http.Handler) http.Handler {
 }
 
 func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
-	var users, devices int
-	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&users)
-	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM devices`).Scan(&devices)
+	users, devices := h.countUsersAndDevices()
+	ar := usage.ParseRange(r.URL.Query().Get("range"), time.Now().UTC())
+	_ = h.Tmpl.ExecuteTemplate(w, "dashboard.html", map[string]any{
+		"Users": users, "Devices": devices, "RangeKey": ar.Key, "Ranges": statusRanges(),
+		"FragmentURL": "/admin/fragment/status?range=" + url.QueryEscape(ar.Key),
+	})
+}
+
+func (h *Handler) DashboardPanel(w http.ResponseWriter, r *http.Request) {
 	analytics, err := h.loadAnalytics(r, "")
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	_ = h.Tmpl.ExecuteTemplate(w, "dashboard.html", map[string]any{
-		"Users": users, "Devices": devices, "Analytics": analytics, "CSRF": csrfFrom(r),
+	if analytics.Pending {
+		writePending(w)
+		return
+	}
+	users, devices := h.countUsersAndDevices()
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = h.Tmpl.ExecuteTemplate(w, "dashboard_panel", map[string]any{
+		"Users": users, "Devices": devices, "Analytics": analytics,
 	})
+}
+
+func (h *Handler) countUsersAndDevices() (users, devices int) {
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&users)
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM devices`).Scan(&devices)
+	return users, devices
+}
+
+func writePending(w http.ResponseWriter) {
+	w.Header().Set("X-Pending", "1")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {

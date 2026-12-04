@@ -19,9 +19,10 @@ var ErrNotFound = errors.New("not_found")
 var ErrInvalidKey = errors.New("invalid_public_key")
 
 type Service struct {
-	DB  *sql.DB
-	Cfg *config.Config
-	WG  wg.Driver
+	DB     *sql.DB
+	Cfg    *config.Config
+	WG     wg.Driver
+	hourly hourlyState
 }
 
 type ConfigResponse struct {
@@ -165,10 +166,10 @@ func (s *Service) buildConfig(peerID string, tunnelIP uint32) ConfigResponse {
 			"mtu":       s.Cfg.VPNMTU,
 		},
 		Peer: map[string]any{
-			"public_key":            s.Cfg.WGPublicKey,
-			"allowed_ips":           []string{"0.0.0.0/0", "::/0"},
-			"excluded_ips":          excluded,
-			"persistent_keepalive":  25,
+			"public_key":           s.Cfg.WGPublicKey,
+			"allowed_ips":          []string{"0.0.0.0/0", "::/0"},
+			"excluded_ips":         excluded,
+			"persistent_keepalive": 25,
 		},
 		Transport: map[string]any{
 			"type":        "wstunnel",

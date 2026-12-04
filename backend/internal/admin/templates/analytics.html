@@ -1,4 +1,40 @@
 {{template "header" .}}
+<div id="usage-panel" data-src="{{.FragmentURL}}">
+  <section class="ua-hero">
+    <div class="ua-hero-top">
+      <div>
+        <p class="ua-kicker">Analytics</p>
+        <h1>Usage</h1>
+        <p class="ua-lead">Each device lists {{.View.ShownLabel}} · header totals use {{.View.RangeLabel}} · cap {{.View.CapHuman}}</p>
+      </div>
+      {{template "usage_range_tabs" .View}}
+    </div>
+    <p class="lazy-note muted">Loading usage…</p>
+    <div class="kpi-grid">
+      <div class="skel skel-stat"></div>
+      <div class="skel skel-stat"></div>
+      <div class="skel skel-stat"></div>
+      <div class="skel skel-stat"></div>
+    </div>
+  </section>
+  <div class="ua-below">
+    <div class="skel skel-row"></div>
+    <div class="skel skel-row"></div>
+    <div class="skel skel-row"></div>
+  </div>
+  <noscript><p class="lazy-error">Usage loads after the page. Enable JavaScript to see it.</p></noscript>
+</div>
+{{template "footer" .}}
+
+{{define "usage_range_tabs"}}
+<div class="range-tabs" role="group" aria-label="Windows shown on each device">
+  {{range .Ranges}}
+  <a href="{{.Href}}" class="{{if .On}}active{{end}}" aria-pressed="{{if .On}}true{{else}}false{{end}}">{{.Label}}</a>
+  {{end}}
+</div>
+{{end}}
+
+{{define "usage_panel"}}
 <section class="ua-hero">
   <div class="ua-hero-top">
     <div>
@@ -6,11 +42,7 @@
       <h1>Usage</h1>
       <p class="ua-lead">Each device lists {{.View.ShownLabel}} · header totals use {{.View.RangeLabel}} · cap {{.View.CapHuman}}</p>
     </div>
-    <div class="range-tabs" role="group" aria-label="Windows shown on each device">
-      {{range .View.Ranges}}
-      <a href="{{.Href}}" class="{{if .On}}active{{end}}" aria-pressed="{{if .On}}true{{else}}false{{end}}">{{.Label}}</a>
-      {{end}}
-    </div>
+    {{template "usage_range_tabs" .View}}
   </div>
 
   <div class="kpi-grid">
@@ -57,6 +89,7 @@
   </div>
 </section>
 
+<div class="ua-below">
 {{if not .View.Devices}}
 <div class="card" style="max-width:none">
   <p class="muted" style="margin:0">No devices yet.</p>
@@ -96,4 +129,5 @@
   {{end}}
 </div>
 {{end}}
-{{template "footer" .}}
+</div>
+{{end}}

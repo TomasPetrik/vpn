@@ -636,6 +636,23 @@
     .ua-hero .kpi-grid { margin: 0; }
     .ua-hero .stat { background: rgb(255 255 255 / 0.78); }
     .ua-list { display: flex; flex-direction: column; gap: .4rem; }
+    .ua-below { margin-top: .85rem; }
+    .lazy-panel { display: flex; flex-direction: column; gap: 1rem; }
+    .lazy-note { margin: 0 0 .75rem; font-size: .85rem; }
+    .lazy-error { color: var(--destructive); margin: .75rem 0 0; }
+    .skel {
+      border-radius: .75rem;
+      background: linear-gradient(90deg, #f3f3f0 25%, #fff 37%, #f3f3f0 63%);
+      background-size: 400% 100%;
+      animation: skel-shimmer 1.2s ease infinite;
+    }
+    .skel-stat { height: 5.75rem; }
+    .skel-chart { height: 16.5rem; }
+    .skel-row { height: 4.5rem; }
+    @keyframes skel-shimmer {
+      0% { background-position: 100% 0; }
+      100% { background-position: 0 0; }
+    }
     .ua-card {
       border-radius: .6rem;
       outline: 1px solid var(--border);
@@ -841,7 +858,61 @@
   </div>
 </div>
 <script>
+window.loadAdminPanel = function (id, after) {
+  var root = document.getElementById(id);
+  if (!root) return;
+  var tries = 0;
+  function fail(message) {
+    root.textContent = '';
+    var p = document.createElement('p');
+    p.className = 'lazy-error';
+    p.textContent = message || 'Could not load this section.';
+    root.appendChild(p);
+  }
+  function attempt() {
+    fetch(root.getAttribute('data-src'), { credentials: 'same-origin', headers: { 'Accept': 'text/html' } })
+      .then(function (res) {
+        if (res.redirected && String(res.url).indexOf('/login') !== -1) {
+          location.href = '/admin/login';
+          return null;
+        }
+        if (res.status === 204 || res.headers.get('X-Pending') === '1') {
+          return { pending: true };
+        }
+        if (!res.ok) {
+          return res.text().then(function (text) { throw new Error(text || 'request failed'); });
+        }
+        return res.text().then(function (html) { return { html: html }; });
+      })
+      .then(function (result) {
+        if (!result) return;
+        if (result.pending) {
+          tries++;
+          var note = root.querySelector('.lazy-note');
+          if (note) note.textContent = 'Preparing traffic history…';
+          if (tries > 40) {
+            fail('Traffic history is still being prepared. Reload the page in a moment.');
+            return;
+          }
+          setTimeout(attempt, 1500);
+          return;
+        }
+        root.innerHTML = result.html;
+        if (after) after(root);
+      })
+      .catch(function (err) {
+        fail(err && err.message ? err.message : 'Could not load this section.');
+      });
+  }
+  attempt();
+};
 (function () {
+  if (document.getElementById('status-panel')) {
+    window.loadAdminPanel('status-panel', window.initAdminCharts);
+  }
+  if (document.getElementById('usage-panel')) {
+    window.loadAdminPanel('usage-panel');
+  }
   var path = location.pathname.replace(/\/+$/, '') || '/';
   document.querySelectorAll('#admin-nav a').forEach(function (a) {
     var re = new RegExp(a.getAttribute('data-match'));

@@ -1,4 +1,4 @@
-.PHONY: tidy build migrate serve test
+.PHONY: tidy build migrate serve test deploy-console deploy-server
 
 export DATABASE_DSN ?= vpn_app:vpn_dev_app@tcp(127.0.0.1:33070)/vpn?parseTime=true&loc=UTC&time_zone=%27%2B00%3A00%27
 export DEVICE_ID_HMAC_KEY ?= local-dev-hmac-key-change-me
@@ -19,3 +19,9 @@ serve: build
 
 test:
 	go test ./...
+
+deploy-console:
+	./deploy/console.sh
+
+deploy-server:
+	./deploy/server.sh

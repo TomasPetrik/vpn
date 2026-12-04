@@ -22,10 +22,10 @@ func (s *Service) SyncStats(ctx context.Context) (int, error) {
 	updated := 0
 	for _, st := range stats {
 		var (
-			peerID                                    string
-			prevRX, prevTX                            uint64
-			prevHS                                    sql.NullTime
-			handshakeCount                            uint64
+			peerID         string
+			prevRX, prevTX uint64
+			prevHS         sql.NullTime
+			handshakeCount uint64
 		)
 		err := s.DB.QueryRowContext(ctx, `
 			SELECT id, rx_bytes, tx_bytes, last_handshake_at, handshake_count
@@ -76,12 +76,16 @@ func (s *Service) SyncStats(ctx context.Context) (int, error) {
 		if err != nil {
 			return updated, err
 		}
+		s.addHourlySample(ctx, peerID, now, rxDelta, txDelta, int(hsDelta))
 		updated++
 	}
 
 	_, _ = s.DB.ExecContext(ctx, `
 		DELETE FROM peer_stats_samples
 		WHERE sampled_at < UTC_TIMESTAMP(6) - INTERVAL 365 DAY`)
+	_, _ = s.DB.ExecContext(ctx, `
+		DELETE FROM peer_stats_hourly
+		WHERE hour_start < UTC_TIMESTAMP() - INTERVAL 365 DAY`)
 
 	return updated, nil
 }

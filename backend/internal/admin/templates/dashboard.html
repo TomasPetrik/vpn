@@ -2,15 +2,101 @@
 <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem;margin-bottom:.5rem">
   <div>
     <h1>Status</h1>
-    <p class="page-intro" style="margin-bottom:0">Traffic, handshakes, routes and client mix.</p>
+    <p class="page-intro" style="margin-bottom:0">{{.Devices}} devices · {{.Users}} users</p>
   </div>
   <div class="range-tabs">
-    {{range .Analytics.Ranges}}
-    <a href="/admin?range={{.Key}}" class="{{if eq $.Analytics.RangeKey .Key}}active{{end}}">{{.Label}}</a>
+    {{range .Ranges}}
+    <a href="/admin?range={{.Key}}" class="{{if eq $.RangeKey .Key}}active{{end}}">{{.Label}}</a>
     {{end}}
   </div>
 </div>
 
+<div id="status-panel" class="lazy-panel" data-src="{{.FragmentURL}}">
+  <p class="lazy-note muted">Loading analytics…</p>
+  <div class="kpi-grid">
+    <div class="skel skel-stat"></div>
+    <div class="skel skel-stat"></div>
+    <div class="skel skel-stat"></div>
+    <div class="skel skel-stat"></div>
+    <div class="skel skel-stat"></div>
+    <div class="skel skel-stat"></div>
+  </div>
+  <div class="charts-grid">
+    <div class="skel skel-chart"></div>
+    <div class="skel skel-chart"></div>
+  </div>
+  <noscript><p class="lazy-error">Analytics load after the page. Enable JavaScript to see them.</p></noscript>
+</div>
+<script>
+window.initAdminCharts = function (root) {
+  function draw() {
+    if (!window.Chart || !root) return;
+    var el = root.querySelector('#analytics-series');
+    var data = el ? JSON.parse(el.textContent || '[]') : [];
+    var labels = data.map(function (p) { return p.label; });
+    var common = {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: true, labels: { boxWidth: 10, font: { size: 11 } } } },
+      scales: {
+        x: { ticks: { font: { size: 10 }, maxRotation: 0 }, grid: { display: false } },
+        y: { beginAtZero: true, ticks: { font: { size: 10 } }, grid: { color: 'rgba(17,17,17,0.06)' } }
+      }
+    };
+    var transfer = root.querySelector('#chart-transfer');
+    if (transfer) {
+      new Chart(transfer, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [
+            { label: 'RX (to client)', data: data.map(function (p) { return p.rx; }), borderColor: '#111', tension: 0.3, pointRadius: 0, borderWidth: 2 },
+            { label: 'TX (from client)', data: data.map(function (p) { return p.tx; }), borderColor: '#e87561', tension: 0.3, pointRadius: 0, borderWidth: 2 }
+          ]
+        },
+        options: common
+      });
+    }
+    var sel = root.querySelector('#speed-series');
+    var speed = sel ? JSON.parse(sel.textContent || '[]') : [];
+    var sl = speed.map(function (p) { return p.label; });
+    var speedCanvas = root.querySelector('#chart-speed');
+    if (speedCanvas) {
+      new Chart(speedCanvas, {
+        type: 'line',
+        data: {
+          labels: sl,
+          datasets: [
+            { label: 'Avg ↓', data: speed.map(function (p) { return p.avg_down; }), borderColor: '#111', tension: 0.3, pointRadius: 0, borderWidth: 2 },
+            { label: 'Max ↓', data: speed.map(function (p) { return p.max_down; }), borderColor: '#6b6b6b', tension: 0.3, pointRadius: 0, borderWidth: 2, borderDash: [4, 3] },
+            { label: 'Avg ↑', data: speed.map(function (p) { return p.avg_up; }), borderColor: '#e87561', tension: 0.3, pointRadius: 0, borderWidth: 2 },
+            { label: 'Max ↑', data: speed.map(function (p) { return p.max_up; }), borderColor: '#c45a48', tension: 0.3, pointRadius: 0, borderWidth: 2, borderDash: [4, 3] }
+          ]
+        },
+        options: common
+      });
+    }
+  }
+  if (window.Chart) { draw(); return; }
+  var waited = 0;
+  var timer = setInterval(function () {
+    waited += 50;
+    if (window.Chart || waited > 8000) {
+      clearInterval(timer);
+      draw();
+    }
+  }, 50);
+};
+(function () {
+  var s = document.createElement('script');
+  s.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
+  s.async = true;
+  document.head.appendChild(s);
+})();
+</script>
+{{template "footer" .}}
+
+{{define "dashboard_panel"}}
 <div class="kpi-grid">
   <div class="stat">
     <div>
@@ -126,53 +212,4 @@
 
 <script type="application/json" id="analytics-series">{{.Analytics.SeriesJSON}}</script>
 <script type="application/json" id="speed-series">{{.Analytics.SpeedSeriesJSON}}</script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-<script>
-(function () {
-  if (!window.Chart) return;
-  var el = document.getElementById('analytics-series');
-  var data = el ? JSON.parse(el.textContent || '[]') : [];
-  var labels = data.map(function (p) { return p.label; });
-  var common = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: { legend: { display: true, labels: { boxWidth: 10, font: { size: 11 } } } },
-    scales: {
-      x: { ticks: { font: { size: 10 }, maxRotation: 0 }, grid: { display: false } },
-      y: { beginAtZero: true, ticks: { font: { size: 10 } }, grid: { color: 'rgba(17,17,17,0.06)' } }
-    }
-  };
-  if (document.getElementById('chart-transfer')) {
-    new Chart(document.getElementById('chart-transfer'), {
-      type: 'line',
-      data: {
-        labels: labels,
-        datasets: [
-          { label: 'RX (to client)', data: data.map(function (p) { return p.rx; }), borderColor: '#111', tension: 0.3, pointRadius: 0, borderWidth: 2 },
-          { label: 'TX (from client)', data: data.map(function (p) { return p.tx; }), borderColor: '#e87561', tension: 0.3, pointRadius: 0, borderWidth: 2 }
-        ]
-      },
-      options: common
-    });
-  }
-  var sel = document.getElementById('speed-series');
-  var speed = sel ? JSON.parse(sel.textContent || '[]') : [];
-  var sl = speed.map(function (p) { return p.label; });
-  if (document.getElementById('chart-speed')) {
-    new Chart(document.getElementById('chart-speed'), {
-      type: 'line',
-      data: {
-        labels: sl,
-        datasets: [
-          { label: 'Avg ↓', data: speed.map(function (p) { return p.avg_down; }), borderColor: '#111', tension: 0.3, pointRadius: 0, borderWidth: 2 },
-          { label: 'Max ↓', data: speed.map(function (p) { return p.max_down; }), borderColor: '#6b6b6b', tension: 0.3, pointRadius: 0, borderWidth: 2, borderDash: [4, 3] },
-          { label: 'Avg ↑', data: speed.map(function (p) { return p.avg_up; }), borderColor: '#e87561', tension: 0.3, pointRadius: 0, borderWidth: 2 },
-          { label: 'Max ↑', data: speed.map(function (p) { return p.max_up; }), borderColor: '#c45a48', tension: 0.3, pointRadius: 0, borderWidth: 2, borderDash: [4, 3] }
-        ]
-      },
-      options: common
-    });
-  }
-})();
-</script>
-{{template "footer" .}}
+{{end}}

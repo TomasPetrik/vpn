@@ -149,7 +149,7 @@ func runServe(log *slog.Logger) error {
 	sqlDB, cfg := openDB(log)
 	defer sqlDB.Close()
 
-	tmpl, err := admin.LoadTemplates()
+	tmpl, err := admin.OpenTemplates("")
 	if err != nil {
 		return err
 	}
@@ -180,6 +180,7 @@ func runServe(log *slog.Logger) error {
 
 	statsCtx, statsCancel := context.WithCancel(context.Background())
 	defer statsCancel()
+	peerSvc.PrepareHourlyRollup(statsCtx, log)
 	peerSvc.StartStatsLoop(statsCtx, log, 15*time.Second)
 	if n, err := peerSvc.SyncStats(context.Background()); err != nil {
 		log.Warn("initial peer stats sync", "err", err)
@@ -211,11 +212,13 @@ func runServe(log *slog.Logger) error {
 	mux.Handle("POST /admin/login", loginLimit.Middleware(http.HandlerFunc(adminH.LoginSubmit)))
 	mux.Handle("POST /admin/logout", adminH.RequireAuth(http.HandlerFunc(adminH.Logout)))
 	mux.Handle("GET /admin", adminH.RequireAuth(http.HandlerFunc(adminH.Dashboard)))
+	mux.Handle("GET /admin/fragment/status", adminH.RequireAuth(http.HandlerFunc(adminH.DashboardPanel)))
 	mux.Handle("GET /admin/users", adminH.RequireAuth(http.HandlerFunc(adminH.Users)))
 	mux.Handle("GET /admin/users/{id}", adminH.RequireAuth(http.HandlerFunc(adminH.UserDetail)))
 	mux.Handle("GET /admin/devices", adminH.RequireAuth(http.HandlerFunc(adminH.Devices)))
 	mux.Handle("GET /admin/devices/{id}", adminH.RequireAuth(http.HandlerFunc(adminH.DeviceDetail)))
 	mux.Handle("GET /admin/analytics", adminH.RequireAuth(http.HandlerFunc(adminH.AnalyticsUsage)))
+	mux.Handle("GET /admin/fragment/usage", adminH.RequireAuth(http.HandlerFunc(adminH.AnalyticsUsagePanel)))
 	mux.Handle("GET /admin/app-versions", adminH.RequireAuth(http.HandlerFunc(adminH.AppVersionsGet)))
 	mux.Handle("GET /admin/app-versions/{platform}", adminH.RequireAuth(http.HandlerFunc(adminH.AppVersionsGet)))
 	mux.Handle("POST /admin/app-versions", adminH.RequireAuth(http.HandlerFunc(adminH.AppVersionsPost)))
