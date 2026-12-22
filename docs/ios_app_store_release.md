@@ -75,6 +75,7 @@ Apple requires a plain-language screen, shown before the first connect, that say
 - [ ] Availability limited to the storefronts chosen in section 3.
 - [ ] Description, subtitle, and keywords describe a personal VPN. State that there is no account. Do not claim “no logs” more broadly than the privacy policy (no browsing, DNS, or content logs). No “military-grade” or “100% anonymous.”
 - [ ] Screenshots for every size App Store Connect marks required. If iPhone-only: the current 6.9-inch iPhone slot. If iPad stays: the 13-inch iPad slot as well. Use the real app, including the disclosure screen.
+- [ ] Optional home-screen mock (connected Germany, fixed speeds): `flutter run --dart-define=SCREENSHOT_MODE=true` on the target simulator (e.g. iPhone 16 Pro Max). No VPN or API; tap Connect/Disconnect does nothing. Do not ship this build to App Store Connect.
 - [ ] Review notes: no login; open the app; accept the disclosure; tap Connect; accept the system VPN permission; the server is the production endpoint (Germany). Mention the Network Extension and that there is no account and no purchase.
 - [ ] Export compliance answered consistently with the Info.plist flag in section 5.
 - [ ] Content rights / third-party content: this app does not ship third-party media that needs rights.

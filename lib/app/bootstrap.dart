@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/config/app_config.dart';
 import '../core/di/injection.dart';
 import '../features/app_update/presentation/app_update_cubit.dart';
 import '../features/device/presentation/bootstrap_cubit.dart';
@@ -11,16 +12,23 @@ Future<AppBootstrap> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
   await configureDependencies();
 
+  final config = getIt<AppConfig>();
   final appUpdateCubit = getIt<AppUpdateCubit>();
   final bootstrapCubit = getIt<BootstrapCubit>();
   final serverInfoCubit = getIt<ServerInfoCubit>();
 
-  await appUpdateCubit.applyCachedRequired();
-  await appUpdateCubit.check();
-  if (appUpdateCubit.state is! AppUpdateRequired) {
-    await bootstrapCubit.start();
-    // Once per app start; navigating home ↔ API log must not refetch.
-    await serverInfoCubit.load();
+  if (config.isScreenshotMode) {
+    bootstrapCubit.applyScreenshotDemo();
+    serverInfoCubit.applyScreenshotDemo();
+    // VpnConnectCubit seeds demo state in its constructor.
+  } else {
+    await appUpdateCubit.applyCachedRequired();
+    await appUpdateCubit.check();
+    if (appUpdateCubit.state is! AppUpdateRequired) {
+      await bootstrapCubit.start();
+      // Once per app start; navigating home ↔ API log must not refetch.
+      await serverInfoCubit.load();
+    }
   }
 
   final router = createRouter(

@@ -100,6 +100,7 @@ Future<void> configureDependencies() async {
         deviceRepository: getIt(),
         vpnEngine: getIt(),
         usageStatsStore: getIt(),
+        screenshotMode: config.isScreenshotMode,
       ),
     );
 }

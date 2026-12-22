@@ -4,10 +4,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/di/injection.dart';
+import '../../../core/layout/adaptive_layout.dart';
 import '../../../core/theme/cyber_shield_colors.dart';
 import '../../../core/theme/cyber_shield_theme.dart';
+import '../../debug/screenshot_demo.dart';
 import '../../device/domain/device_repository.dart';
+import '../../shell/presentation/petrik_vpn_app_bar.dart';
 import '../../device/domain/vpn_peer_config.dart';
 import '../domain/usage_series.dart';
 import 'home/country_flag.dart';
@@ -25,11 +29,9 @@ class VpnStatsPage extends StatefulWidget {
 }
 
 class _VpnStatsPageState extends State<VpnStatsPage> {
-  _StatsPeriod _period = _StatsPeriod.days7;
-  final Map<String, UsageSeries> _usageCache = {
-    for (final range in const ['24h', '7d', '30d', 'all'])
-      range: UsageSeries.scaffold(range: range),
-  };
+  late _StatsPeriod _period;
+  late final Map<String, UsageSeries> _usageCache;
+  late final bool _screenshotMode;
   final Set<String> _usageFetched = {};
   final Set<String> _usageInFlight = {};
   Timer? _liveUsageTimer;
@@ -41,7 +43,21 @@ class _VpnStatsPageState extends State<VpnStatsPage> {
   @override
   void initState() {
     super.initState();
+    _screenshotMode = getIt<AppConfig>().isScreenshotMode;
+    _period = _screenshotMode ? _StatsPeriod.days30 : _StatsPeriod.days7;
+    _usageCache = {
+      for (final range in const ['24h', '7d', '30d', 'all'])
+        range: _screenshotMode
+            ? ScreenshotDemo.usageSeries(range)
+            : UsageSeries.scaffold(range: range),
+    };
+    if (_screenshotMode) {
+      _usageFetched.addAll(const ['24h', '7d', '30d', 'all']);
+    }
     context.read<VpnConnectCubit>().refreshCommittedTotals();
+    if (_screenshotMode) {
+      return;
+    }
     // Warm current + neighbors in the background (no spinner).
     unawaited(_ensureUsage(_apiRange));
     unawaited(_prefetchNeighbors(_apiRange));
@@ -110,6 +126,7 @@ class _VpnStatsPageState extends State<VpnStatsPage> {
   Future<void> _loadUsage() => _ensureUsage(_apiRange, force: true);
 
   Future<void> _ensureUsage(String range, {bool force = false}) async {
+    if (_screenshotMode) return;
     if (!force && _usageFetched.contains(range)) return;
     if (_usageInFlight.contains(range)) return;
     _usageInFlight.add(range);
@@ -136,10 +153,16 @@ class _VpnStatsPageState extends State<VpnStatsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final tablet = AdaptiveLayout.isTablet(context);
     return Scaffold(
       backgroundColor: CyberShieldColors.background,
-      body: SafeArea(
-        child: BlocConsumer<VpnConnectCubit, VpnConnectState>(
+      body: Column(
+        children: [
+          if (tablet) const PetrikVpnAppBar(),
+          Expanded(
+            child: SafeArea(
+              top: !tablet,
+              child: BlocConsumer<VpnConnectCubit, VpnConnectState>(
           listenWhen: (prev, next) => prev.isConnected != next.isConnected,
           listener: (context, state) {
             _syncLiveUsageRefresh(state.isConnected);
@@ -169,156 +192,211 @@ class _VpnStatsPageState extends State<VpnStatsPage> {
             final avgRxPerDay = periodRx / days;
             final avgTxPerDay = periodTx / days;
 
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ColoredBox(
-                  color: CyberShieldColors.background,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Data & Analytics',
-                                style: CyberShieldTheme.headlineSm().copyWith(
-                                  fontSize: 24,
-                                  height: 32 / 24,
-                                  letterSpacing: -0.02 * 24,
-                                ),
-                              ),
-                            ),
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: const BoxDecoration(
-                                color: CyberShieldColors.surfaceContainerHigh,
-                                shape: BoxShape.circle,
-                              ),
-                              child: IconButton(
-                                tooltip: 'Refresh totals',
-                                onPressed: () {
-                                  context
-                                      .read<VpnConnectCubit>()
-                                      .refreshCommittedTotals();
-                                  _usageFetched.remove(_apiRange);
-                                  unawaited(_loadUsage());
-                                },
-                                icon: const Icon(Icons.refresh, size: 20),
-                                color: CyberShieldColors.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        _PeriodSelector(
-                          period: _period,
-                          onChanged: _selectPeriod,
-                        ),
-                      ],
+            final pageH = AdaptiveLayout.pagePadding(context).left;
+            final refreshButton = Container(
+              width: 40,
+              height: 40,
+              decoration: const BoxDecoration(
+                color: CyberShieldColors.surfaceContainerHigh,
+                shape: BoxShape.circle,
+              ),
+              child: IconButton(
+                tooltip: 'Refresh totals',
+                onPressed: () {
+                  context.read<VpnConnectCubit>().refreshCommittedTotals();
+                  _usageFetched.remove(_apiRange);
+                  unawaited(_loadUsage());
+                },
+                icon: const Icon(Icons.refresh, size: 20),
+                color: CyberShieldColors.onSurfaceVariant,
+              ),
+            );
+
+            final title = Text(
+              'Data & Analytics',
+              style: petrikVpnPageTitleStyle(),
+            );
+
+            final metricGap = tablet ? 12.0 : 6.0;
+
+            Widget metricRows() {
+              final row1 = [
+                Expanded(
+                  child: _MetricCard(
+                    label: 'Total Consumed',
+                    icon: Icons.data_usage,
+                    iconColor: CyberShieldColors.secondaryContainer,
+                    value: _MetricValue(
+                      value: _splitBytes(totalBytes).$1,
+                      unit: _splitBytes(totalBytes).$2,
+                    ),
+                    footer: Text(
+                      state.isConnected
+                          ? 'Server usage · live tunnel'
+                          : 'Server-reported usage',
+                      style: CyberShieldTheme.bodySm(),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ),
                 Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
-                    children: [
-                      SizedBox(
-                        height: _analyticsCardHeight,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(
-                              child: _MetricCard(
-                                label: 'Total Consumed',
-                                icon: Icons.data_usage,
-                                iconColor: CyberShieldColors.secondaryContainer,
-                                value: _MetricValue(
-                                  value: _splitBytes(totalBytes).$1,
-                                  unit: _splitBytes(totalBytes).$2,
-                                ),
-                                footer: Text(
-                                  state.isConnected
-                                      ? 'Server usage · live tunnel'
-                                      : 'Server-reported usage',
-                                  style: CyberShieldTheme.bodySm(),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: _MetricCard(
-                                label: 'Time Shielded',
-                                icon: Icons.timer_outlined,
-                                iconColor: CyberShieldColors.primary,
-                                value: _DurationValue(
-                                  seconds: overall.activeSeconds,
-                                ),
-                                footer: Text(
-                                  state.isConnected
-                                      ? 'Current tunnel active'
-                                      : 'Across encrypted sessions',
-                                  style: CyberShieldTheme.bodySm(),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      SizedBox(
-                        height: _analyticsCardHeight,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(
-                              child: _TrafficShareCard(
-                                label: 'Download',
-                                icon: Icons.arrow_downward,
-                                accent: CyberShieldColors.secondaryContainer,
-                                bytes: periodRx,
-                                share: rxShare,
-                                avgPerDay: avgRxPerDay,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: _TrafficShareCard(
-                                label: 'Upload',
-                                icon: Icons.arrow_upward,
-                                accent: CyberShieldColors.primary,
-                                bytes: periodTx,
-                                share: txShare,
-                                avgPerDay: avgTxPerDay,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      _BandwidthPulseCard(
-                        period: _period,
-                        series: _usage,
-                      ),
-                      const SizedBox(height: 16),
-                      _SessionLedger(
-                        state: state,
-                      ),
-                    ],
+                  child: _MetricCard(
+                    label: 'Time Shielded',
+                    icon: Icons.timer_outlined,
+                    iconColor: CyberShieldColors.primary,
+                    value: _DurationValue(seconds: overall.activeSeconds),
+                    footer: Text(
+                      state.isConnected
+                          ? 'Current tunnel active'
+                          : 'Across encrypted sessions',
+                      style: CyberShieldTheme.bodySm(),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ),
-              ],
+              ];
+
+              final row2 = [
+                Expanded(
+                  child: _TrafficShareCard(
+                    label: 'Download',
+                    icon: Icons.arrow_downward,
+                    accent: CyberShieldColors.secondaryContainer,
+                    bytes: periodRx,
+                    share: rxShare,
+                    avgPerDay: avgRxPerDay,
+                  ),
+                ),
+                Expanded(
+                  child: _TrafficShareCard(
+                    label: 'Upload',
+                    icon: Icons.arrow_upward,
+                    accent: CyberShieldColors.primary,
+                    bytes: periodTx,
+                    share: txShare,
+                    avgPerDay: avgTxPerDay,
+                  ),
+                ),
+              ];
+
+              if (tablet) {
+                return SizedBox(
+                  height: _analyticsCardHeight,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < row1.length + row2.length; i++) ...[
+                        if (i > 0) SizedBox(width: metricGap),
+                        i < row1.length ? row1[i] : row2[i - row1.length],
+                      ],
+                    ],
+                  ),
+                );
+              }
+
+              return Column(
+                children: [
+                  SizedBox(
+                    height: _analyticsCardHeight,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        row1[0],
+                        SizedBox(width: metricGap),
+                        row1[1],
+                      ],
+                    ),
+                  ),
+                  SizedBox(height: metricGap),
+                  SizedBox(
+                    height: _analyticsCardHeight,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        row2[0],
+                        SizedBox(width: metricGap),
+                        row2[1],
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            return AdaptiveLayout.constrainContent(
+              context,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ColoredBox(
+                    color: CyberShieldColors.background,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(pageH, 16, pageH, 12),
+                      child: tablet
+                          ? Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Expanded(
+                                  child: Row(
+                                    children: [
+                                      Expanded(child: title),
+                                      refreshButton,
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: _PeriodSelector(
+                                    period: _period,
+                                    onChanged: _selectPeriod,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(child: title),
+                                    refreshButton,
+                                  ],
+                                ),
+                                const SizedBox(height: 16),
+                                _PeriodSelector(
+                                  period: _period,
+                                  onChanged: _selectPeriod,
+                                ),
+                              ],
+                            ),
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView(
+                      padding: EdgeInsets.fromLTRB(pageH, 4, pageH, 28),
+                      children: [
+                        metricRows(),
+                        const SizedBox(height: 12),
+                        _BandwidthPulseCard(
+                          period: _period,
+                          series: _usage,
+                        ),
+                        const SizedBox(height: 16),
+                        _SessionLedger(state: state),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             );
           },
-        ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

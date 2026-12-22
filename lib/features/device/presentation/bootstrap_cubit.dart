@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../debug/screenshot_demo.dart';
 import '../../vpn/domain/vpn_user_error.dart';
 import '../domain/device_registration.dart';
 import '../domain/device_repository.dart';
@@ -32,6 +33,11 @@ class BootstrapCubit extends Cubit<BootstrapState> {
   BootstrapCubit(this._repository) : super(const BootstrapInitial());
 
   final DeviceRepository _repository;
+
+  /// Skips API registration — use with `--dart-define=SCREENSHOT_MODE=true`.
+  void applyScreenshotDemo() {
+    emit(ScreenshotDemo.bootstrapRegistered());
+  }
 
   Future<void> start() async {
     emit(const BootstrapRegistering());

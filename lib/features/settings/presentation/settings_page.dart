@@ -1,16 +1,19 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/di/injection.dart';
+import '../../../core/layout/adaptive_layout.dart';
 import '../../../core/storage/secure_store.dart';
 import '../../../core/theme/cyber_shield_colors.dart';
 import '../../../core/theme/cyber_shield_theme.dart';
 import '../../device/data/device_info_source.dart';
 import '../../device/domain/device_repository.dart';
+import '../../shell/presentation/petrik_vpn_app_bar.dart';
 import '../../vpn/presentation/vpn_connect_cubit.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -23,92 +26,132 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final packageInfo = getIt<PackageInfo>();
 
-    return Scaffold(
-      backgroundColor: CyberShieldColors.background,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    final tablet = AdaptiveLayout.isTablet(context);
+
+    return BlocProvider.value(
+      value: getIt<VpnConnectCubit>(),
+      child: Scaffold(
+        backgroundColor: CyberShieldColors.background,
+        body: Column(
           children: [
-            ColoredBox(
-              color: CyberShieldColors.background,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-                child: Text(
-                  'Settings',
-                  style: CyberShieldTheme.headlineSm().copyWith(
-                    fontSize: 24,
-                    height: 32 / 24,
-                    letterSpacing: -0.02 * 24,
-                  ),
-                ),
-              ),
-            ),
+            if (tablet) const PetrikVpnAppBar(),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                children: [
-                  _SettingsSection(
-                    title: 'Legal',
+              child: SafeArea(
+                top: !tablet,
+                child: AdaptiveLayout.constrainContent(
+                  context,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _SettingsTile(
-                        icon: Icons.privacy_tip_outlined,
-                        title: 'Privacy Policy',
-                        subtitle: 'How we handle device data',
-                        onTap: () => _openUrl(context, _privacyUrl),
-                      ),
-                      const _SettingsDivider(),
-                      _SettingsTile(
-                        icon: Icons.description_outlined,
-                        title: 'Terms of Use',
-                        subtitle: 'Service terms and conditions',
-                        onTap: () => _openUrl(context, _termsUrl),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  _SettingsSection(
-                    title: 'Support',
-                    children: [
-                      _SettingsTile(
-                        icon: Icons.bug_report_outlined,
-                        title: 'Send diagnostic data',
-                        subtitle: 'Helps us fix connection problems',
-                        onTap: () => _sendDiagnosticData(context),
-                      ),
-                      const _SettingsDivider(),
-                      _SettingsTile(
-                        icon: Icons.delete_outline,
-                        title: 'Request data deletion',
-                        subtitle: 'Email info@petrixon.com',
-                        onTap: () => _requestDataDeletion(context),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  _SettingsSection(
-                    title: 'About',
-                    children: [
-                      _SettingsTile(
-                        icon: Icons.info_outline,
-                        title: 'App version',
-                        subtitle:
-                            '${packageInfo.version} (${packageInfo.buildNumber})',
-                        trailing: Text(
-                          'v${packageInfo.version}',
-                          style: CyberShieldTheme.labelCode(
-                            color: CyberShieldColors.secondaryContainer,
+                      if (!tablet)
+                        ColoredBox(
+                          color: CyberShieldColors.background,
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              AdaptiveLayout.pagePadding(context).left,
+                              16,
+                              AdaptiveLayout.pagePadding(context).right,
+                              12,
+                            ),
+                            child: Text(
+                              'Settings',
+                              style: petrikVpnPageTitleStyle(),
+                            ),
                           ),
+                        ),
+                      Expanded(
+                        child: ListView(
+                          padding: EdgeInsets.fromLTRB(
+                            AdaptiveLayout.pagePadding(context).left,
+                            tablet ? 16 : 4,
+                            AdaptiveLayout.pagePadding(context).right,
+                            24,
+                          ),
+                          children: [
+                            _settingsBody(context, packageInfo),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                ],
+                ),
               ),
             ),
           ],
         ),
       ),
     );
+  }
+
+  static Widget _settingsBody(BuildContext context, PackageInfo packageInfo) {
+    final legal = _SettingsSection(
+      title: 'Legal & Policies',
+      children: [
+        _SettingsTile(
+          icon: Icons.privacy_tip_outlined,
+          title: 'Privacy Policy',
+          subtitle: 'How we handle device data',
+          onTap: () => _openUrl(context, _privacyUrl),
+        ),
+        const _SettingsDivider(),
+        _SettingsTile(
+          icon: Icons.description_outlined,
+          title: 'Terms of Use',
+          subtitle: 'Service terms and conditions',
+          onTap: () => _openUrl(context, _termsUrl),
+        ),
+      ],
+    );
+
+    final support = _SettingsSection(
+      title: 'Diagnostics & Support',
+      children: [
+        _SettingsTile(
+          icon: Icons.delete_outline,
+          title: 'Request data deletion',
+          subtitle: 'Email info@petrixon.com',
+          onTap: () => _requestDataDeletion(context),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+          child: FilledButton.icon(
+            onPressed: () => _sendDiagnosticData(context),
+            style: FilledButton.styleFrom(
+              backgroundColor: CyberShieldColors.secondaryContainer,
+              foregroundColor: CyberShieldColors.onSecondaryContainer,
+            ),
+            icon: const Icon(Icons.download, size: 18),
+            label: const Text('Send diagnostic data'),
+          ),
+        ),
+      ],
+    );
+
+    final about = _SettingsSection(
+      title: 'App Version & Status',
+      children: [
+        _SettingsTile(
+          icon: Icons.info_outline,
+          title: 'App version',
+          subtitle: 'v${packageInfo.version}',
+        ),
+      ],
+    );
+
+    if (!AdaptiveLayout.isTablet(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          legal,
+          const SizedBox(height: 16),
+          support,
+          const SizedBox(height: 16),
+          about,
+        ],
+      );
+    }
+
+    return _TabletSettingsBody(packageInfo: packageInfo);
   }
 
   static Future<void> _openUrl(BuildContext context, String raw) async {
@@ -264,6 +307,339 @@ class SettingsPage extends StatelessWidget {
   }
 }
 
+class _TabletSettingsBody extends StatelessWidget {
+  const _TabletSettingsBody({required this.packageInfo});
+
+  final PackageInfo packageInfo;
+
+  @override
+  Widget build(BuildContext context) {
+    final config = getIt<AppConfig>();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Settings',
+          style: petrikVpnPageTitleStyle(),
+        ),
+        const SizedBox(height: 4),
+        Text('Application & Legal', style: CyberShieldTheme.bodySm()),
+        const SizedBox(height: 20),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                children: [
+                  _TabletCard(
+                    icon: Icons.verified_user_outlined,
+                    iconColor: CyberShieldColors.secondaryContainer,
+                    title: 'App Version & Status',
+                    subtitle: 'Client integrity & release channel',
+                    trailing: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: CyberShieldColors.tertiaryContainer.withValues(alpha: 0.25),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: CyberShieldColors.tertiary.withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Text(
+                        'Up to date',
+                        style: CyberShieldTheme.labelBadge(
+                          color: CyberShieldColors.tertiary,
+                        ),
+                      ),
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: CyberShieldColors.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(
+                        children: [
+                          _TabletMetaRow(
+                            label: 'Edition',
+                            value: 'PetrikVPN FREE',
+                          ),
+                          const _TabletMetaDivider(),
+                          _TabletMetaRow(
+                            label: 'Version',
+                            value: 'v${packageInfo.version}',
+                            valueColor: CyberShieldColors.secondaryContainer,
+                          ),
+                          const _TabletMetaDivider(),
+                          _TabletMetaRow(
+                            label: 'Channel',
+                            value: config.isDevMode ? 'Development' : 'Production',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _TabletCard(
+                    icon: Icons.terminal,
+                    iconColor: CyberShieldColors.secondaryContainer,
+                    title: 'Diagnostics & Support',
+                    subtitle: 'Encrypted telemetry & troubleshooting',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: CyberShieldColors.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Send diagnostic data',
+                                style: CyberShieldTheme.bodySm(
+                                  color: CyberShieldColors.onSurface,
+                                ).copyWith(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Helps us fix connection problems',
+                                style: CyberShieldTheme.bodySm(),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        FilledButton.icon(
+                          onPressed: () => SettingsPage._sendDiagnosticData(context),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: CyberShieldColors.secondaryContainer,
+                            foregroundColor: CyberShieldColors.onSecondaryContainer,
+                          ),
+                          icon: const Icon(Icons.download, size: 18),
+                          label: const Text('Send diagnostic data'),
+                        ),
+                        const SizedBox(height: 8),
+                        TextButton(
+                          onPressed: () => SettingsPage._requestDataDeletion(context),
+                          child: Text(
+                            'Request data deletion',
+                            style: CyberShieldTheme.labelCode(
+                              color: CyberShieldColors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: _TabletCard(
+                icon: Icons.gavel,
+                iconColor: CyberShieldColors.secondaryContainer,
+                title: 'Legal & Policies',
+                subtitle: 'Privacy and service terms',
+                child: Column(
+                  children: [
+                    _TabletLegalTile(
+                      title: 'Privacy Policy',
+                      subtitle: 'How we handle device data',
+                      onTap: () => SettingsPage._openUrl(
+                        context,
+                        SettingsPage._privacyUrl,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _TabletLegalTile(
+                      title: 'Terms of Use',
+                      subtitle: 'Service terms and conditions',
+                      onTap: () => SettingsPage._openUrl(
+                        context,
+                        SettingsPage._termsUrl,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _TabletCard extends StatelessWidget {
+  const _TabletCard({
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    required this.child,
+    this.trailing,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+  final Widget child;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: CyberShieldColors.surfaceContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: CyberShieldColors.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, size: 20, color: iconColor),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: CyberShieldTheme.bodySm(
+                        color: CyberShieldColors.onSurface,
+                      ).copyWith(fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(subtitle, style: CyberShieldTheme.labelCode()),
+                  ],
+                ),
+              ),
+              ?trailing,
+            ],
+          ),
+          const SizedBox(height: 16),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _TabletMetaRow extends StatelessWidget {
+  const _TabletMetaRow({
+    required this.label,
+    required this.value,
+    this.valueColor,
+  });
+
+  final String label;
+  final String value;
+  final Color? valueColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(label, style: CyberShieldTheme.bodySm()),
+        ),
+        Text(
+          value,
+          style: CyberShieldTheme.labelCode(
+            color: valueColor ?? CyberShieldColors.onSurface,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TabletMetaDivider extends StatelessWidget {
+  const _TabletMetaDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Divider(
+        height: 1,
+        color: CyberShieldColors.outlineVariant.withValues(alpha: 0.35),
+      ),
+    );
+  }
+}
+
+class _TabletLegalTile extends StatelessWidget {
+  const _TabletLegalTile({
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: CyberShieldColors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: CyberShieldTheme.bodySm(
+                        color: CyberShieldColors.onSurface,
+                      ).copyWith(fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(subtitle, style: CyberShieldTheme.bodySm()),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.open_in_new,
+                size: 18,
+                color: CyberShieldColors.secondaryContainer,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SettingsSection extends StatelessWidget {
   const _SettingsSection({
     required this.title,
@@ -317,14 +693,12 @@ class _SettingsTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     this.onTap,
-    this.trailing,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final VoidCallback? onTap;
-  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -381,10 +755,6 @@ class _SettingsTile extends StatelessWidget {
                   ],
                 ),
               ),
-              if (trailing != null) ...[
-                trailing!,
-                if (chevron != null) const SizedBox(width: 4),
-              ],
               ?chevron,
             ],
           ),

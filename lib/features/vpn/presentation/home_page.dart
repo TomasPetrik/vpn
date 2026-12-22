@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/di/injection.dart';
+import '../../../core/layout/adaptive_layout.dart';
 import '../../../core/theme/cyber_shield_colors.dart';
 import '../../../core/theme/cyber_shield_theme.dart';
 import '../../app_update/domain/app_store_links.dart';
@@ -17,6 +18,7 @@ import '../../device/domain/device_repository.dart';
 import '../../device/domain/public_network_info.dart';
 import '../../servers/domain/vpn_server.dart';
 import '../../servers/presentation/server_info_cubit.dart';
+import '../../shell/presentation/petrik_vpn_app_bar.dart';
 import 'home/connect_dial.dart';
 import 'home/country_flag.dart';
 import 'vpn_connect_cubit.dart';
@@ -64,11 +66,18 @@ class HomePage extends StatelessWidget {
             final visual = _visualFor(connect);
             return Column(
               children: [
-                _HubHeader(visual: visual),
+                const PetrikVpnAppBar(),
                 Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 10),
-                    children: [
+                  child: AdaptiveLayout.constrainContent(
+                    context,
+                    child: ListView(
+                      padding: EdgeInsets.fromLTRB(
+                        AdaptiveLayout.pagePadding(context).left,
+                        6,
+                        AdaptiveLayout.pagePadding(context).right,
+                        10,
+                      ),
+                      children: [
                       BlocBuilder<AppUpdateCubit, AppUpdateState>(
                         builder: (context, state) {
                           if (state is! AppUpdateAvailable) {
@@ -106,7 +115,8 @@ class HomePage extends StatelessWidget {
                           child: const Text('Connect log'),
                         ),
                       ],
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -142,106 +152,6 @@ class HomePage extends StatelessWidget {
   }
 }
 
-class _HubHeader extends StatelessWidget {
-  const _HubHeader({required this.visual});
-
-  final _HubVisualState visual;
-
-  @override
-  Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: CyberShieldColors.surfaceContainerLowest.withValues(alpha: 0.85),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 20, offset: const Offset(0, 4))],
-      ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(20, top + 6, 20, 8),
-        child: Row(
-          children: [
-            Image.asset(
-              'assets/branding/header_mark.png',
-              height: 32,
-              width: 32,
-              filterQuality: FilterQuality.high,
-              errorBuilder: (context, error, stackTrace) =>
-                  const Icon(Icons.shield_outlined, size: 32, color: CyberShieldColors.secondaryContainer),
-            ),
-            const SizedBox(width: 10),
-            Text(
-              'PetrikVPN',
-              style: CyberShieldTheme.headlineSm(
-                color: CyberShieldColors.onSurface,
-              ).copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(width: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: CyberShieldColors.secondaryContainer.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text('FREE', style: CyberShieldTheme.labelBadge(color: CyberShieldColors.secondaryContainer)),
-            ),
-            const Spacer(),
-            _HeaderStatusChip(visual: visual),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _HeaderStatusChip extends StatelessWidget {
-  const _HeaderStatusChip({required this.visual});
-
-  final _HubVisualState visual;
-
-  @override
-  Widget build(BuildContext context) {
-    final (label, color, border, bg, pulse) = switch (visual) {
-      _HubVisualState.connected => (
-        'SECURE',
-        CyberShieldColors.tertiary,
-        Colors.transparent,
-        CyberShieldColors.surfaceContainerHigh,
-        true,
-      ),
-      _HubVisualState.connecting => (
-        'CONNECTING...',
-        CyberShieldColors.secondaryContainer,
-        CyberShieldColors.primary.withValues(alpha: 0.3),
-        CyberShieldColors.primary.withValues(alpha: 0.1),
-        true,
-      ),
-      _HubVisualState.disconnected => (
-        'NOT SECURE',
-        CyberShieldColors.onSurfaceVariant,
-        Colors.transparent,
-        CyberShieldColors.surfaceContainerHigh,
-        false,
-      ),
-    };
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: border),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _StatusDot(color: color, pulse: pulse),
-          const SizedBox(width: 6),
-          Text(label, style: CyberShieldTheme.labelBadge(color: color)),
-        ],
-      ),
-    );
-  }
-}
-
 class _HeroCard extends StatelessWidget {
   const _HeroCard({required this.connect, required this.visual});
 
@@ -255,24 +165,47 @@ class _HeroCard extends StatelessWidget {
       _ => Colors.transparent,
     };
 
+    final tablet = AdaptiveLayout.isTablet(context);
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      padding: EdgeInsets.fromLTRB(16, 12, 16, tablet ? 16 : 12),
       decoration: BoxDecoration(
         color: CyberShieldColors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: borderColor),
         boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 18, offset: const Offset(0, 8))],
       ),
-      child: Column(
-        children: [
-          ConnectDial(connect: connect, visual: _dialVisual(visual)),
-          const SizedBox(height: 6),
-          _StatusHud(connect: connect, visual: visual),
-          const SizedBox(height: 10),
-          _RegionQuickSelect(connect: connect, visual: visual),
-        ],
-      ),
+      child: tablet
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  flex: 5,
+                  child: Column(
+                    children: [
+                      ConnectDial(connect: connect, visual: _dialVisual(visual)),
+                      const SizedBox(height: 6),
+                      _StatusHud(connect: connect, visual: visual),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  flex: 7,
+                  child: _RegionQuickSelect(connect: connect, visual: visual),
+                ),
+              ],
+            )
+          : Column(
+              children: [
+                ConnectDial(connect: connect, visual: _dialVisual(visual)),
+                const SizedBox(height: 6),
+                _StatusHud(connect: connect, visual: visual),
+                const SizedBox(height: 10),
+                _RegionQuickSelect(connect: connect, visual: visual),
+              ],
+            ),
     );
   }
 }
@@ -406,6 +339,30 @@ class _RegionQuickSelect extends StatelessWidget {
     status: 'online',
   );
 
+  static const _tabletPreviewServers = <VpnServer>[
+    VpnServer(
+      id: 'preview-es',
+      name: 'Spain',
+      countryCode: 'ES',
+      city: 'Madrid',
+      status: 'online',
+    ),
+    VpnServer(
+      id: 'preview-nl',
+      name: 'Netherlands',
+      countryCode: 'NL',
+      city: 'Amsterdam',
+      status: 'online',
+    ),
+    VpnServer(
+      id: 'preview-us',
+      name: 'United States',
+      countryCode: 'US',
+      city: 'New York',
+      status: 'online',
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<ServerInfoCubit, ServerInfoState>(
@@ -428,15 +385,50 @@ class _RegionQuickSelect extends StatelessWidget {
             ? CyberShieldColors.secondaryContainer.withValues(alpha: 0.3)
             : CyberShieldColors.outlineVariant.withValues(alpha: 0.4);
 
+        final list = servers.isEmpty ? const [_fallbackGermany] : servers;
+
+        void openPicker() => _showServerPicker(
+              context,
+              servers: list,
+              selectedId: active.id,
+            );
+
+        if (AdaptiveLayout.isTablet(context) &&
+            getIt<AppConfig>().isScreenshotMode) {
+          final germany = fromApi ?? _fallbackGermany;
+          final tiles = <VpnServer>[germany, ..._tabletPreviewServers];
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              const gap = 8.0;
+              final tileWidth = (constraints.maxWidth - gap) / 2;
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (final server in tiles)
+                    SizedBox(
+                      width: tileWidth,
+                      child: _ServerPickerTile(
+                        server: server,
+                        selected: server.countryCode?.toUpperCase() == 'DE',
+                        available: server.countryCode?.toUpperCase() == 'DE',
+                        showAvailabilityLabel: false,
+                        onTap: server.countryCode?.toUpperCase() == 'DE'
+                            ? openPicker
+                            : null,
+                      ),
+                    ),
+                ],
+              );
+            },
+          );
+        }
+
         return Material(
           color: Colors.transparent,
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
-            onTap: () => _showServerPicker(
-              context,
-              servers: servers.isEmpty ? const [_fallbackGermany] : servers,
-              selectedId: active.id,
-            ),
+            onTap: openPicker,
             child: Container(
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
@@ -515,17 +507,24 @@ class _RegionQuickSelect extends StatelessWidget {
 }
 
 class _ServerPickerTile extends StatelessWidget {
-  const _ServerPickerTile({required this.server, required this.selected, required this.available, required this.onTap});
+  const _ServerPickerTile({
+    required this.server,
+    required this.selected,
+    required this.available,
+    required this.onTap,
+    this.showAvailabilityLabel = true,
+  });
 
   final VpnServer server;
   final bool selected;
   final bool available;
   final VoidCallback? onTap;
+  final bool showAvailabilityLabel;
 
   @override
   Widget build(BuildContext context) {
     final code = server.countryCode?.toUpperCase() ?? '';
-    final city = server.city ?? server.name;
+    final city = _serverCity(server);
 
     return Opacity(
       opacity: available ? 1 : 0.45,
@@ -551,7 +550,9 @@ class _ServerPickerTile extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        available ? city : '$city · Unavailable',
+                        available || !showAvailabilityLabel
+                            ? city
+                            : '$city · Unavailable',
                         style: CyberShieldTheme.labelCode(
                           color: available ? CyberShieldColors.secondaryContainer : CyberShieldColors.onSurfaceVariant,
                         ),
@@ -562,7 +563,13 @@ class _ServerPickerTile extends StatelessWidget {
                 if (selected && available)
                   const Icon(Icons.check_circle, size: 20, color: CyberShieldColors.tertiary)
                 else if (!available)
-                  Text('Soon', style: CyberShieldTheme.labelBadge(color: CyberShieldColors.onSurfaceVariant)),
+                  showAvailabilityLabel
+                      ? Text('Soon', style: CyberShieldTheme.labelBadge(color: CyberShieldColors.onSurfaceVariant))
+                      : Icon(
+                          Icons.radio_button_unchecked,
+                          size: 20,
+                          color: CyberShieldColors.outline,
+                        ),
               ],
             ),
           ),
@@ -581,7 +588,7 @@ class _RegionChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final code = (server.countryCode ?? 'DE').toUpperCase();
-    final city = server.city ?? server.name;
+    final city = _serverCity(server);
 
     final trailing = switch (visual) {
       _HubVisualState.connecting => const Icon(Icons.sync, size: 16, color: CyberShieldColors.secondaryContainer),
@@ -628,6 +635,17 @@ class _RegionChip extends StatelessWidget {
       ),
     );
   }
+}
+
+String _serverCity(VpnServer server) {
+  final city = server.city?.trim();
+  if (city != null && city.isNotEmpty) {
+    return city;
+  }
+  if (server.countryCode?.toUpperCase() == 'DE') {
+    return 'Frankfurt';
+  }
+  return server.name;
 }
 
 String _countryName(String code) {
@@ -986,6 +1004,99 @@ class _ServerDetailCardState extends State<_ServerDetailCard> {
           _HubVisualState.disconnected => ('Current Connection', 'Direct', CyberShieldColors.onSurfaceVariant),
         };
 
+        final statusPill = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _StatusDot(color: statusColor, pulse: visual != _HubVisualState.disconnected),
+            const SizedBox(width: 6),
+            Text(statusLabel, style: CyberShieldTheme.labelCode(color: statusColor)),
+          ],
+        );
+
+        final locationRow = Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: CyberShieldColors.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: flagCode == null
+                  ? Icon(Icons.public, size: 20, color: CyberShieldColors.onSurfaceVariant)
+                  : Text(countryFlagEmoji(flagCode), style: const TextStyle(fontSize: 22)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          locationName,
+                          style: CyberShieldTheme.headlineSm(),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (flagCode != null) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: CyberShieldColors.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            flagCode,
+                            style: CyberShieldTheme.labelBadge(
+                              color: visual == _HubVisualState.connecting
+                                  ? CyberShieldColors.secondaryContainer
+                                  : CyberShieldColors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(isLocal ? 'Your IP: $ip' : 'IP: $ip', style: CyberShieldTheme.labelCode()),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: CyberShieldColors.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.speed,
+                    size: 16,
+                    color: visual == _HubVisualState.disconnected
+                        ? CyberShieldColors.onSurfaceVariant
+                        : CyberShieldColors.secondaryContainer,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '—',
+                    style: CyberShieldTheme.labelCode(
+                      color: visual == _HubVisualState.disconnected
+                          ? CyberShieldColors.onSurfaceVariant
+                          : CyberShieldColors.onSurface,
+                      weight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+
         return Container(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
           decoration: BoxDecoration(
@@ -1003,99 +1114,11 @@ class _ServerDetailCardState extends State<_ServerDetailCard> {
                 children: [
                   Text(title.toUpperCase(), style: CyberShieldTheme.labelBadge()),
                   const Spacer(),
-                  Row(
-                    children: [
-                      _StatusDot(color: statusColor, pulse: visual != _HubVisualState.disconnected),
-                      const SizedBox(width: 6),
-                      Text(statusLabel, style: CyberShieldTheme.labelCode(color: statusColor)),
-                    ],
-                  ),
+                  statusPill,
                 ],
               ),
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: CyberShieldColors.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: flagCode == null
-                        ? Icon(Icons.public, size: 20, color: CyberShieldColors.onSurfaceVariant)
-                        : Text(countryFlagEmoji(flagCode), style: const TextStyle(fontSize: 22)),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                locationName,
-                                style: CyberShieldTheme.headlineSm(),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (flagCode != null) ...[
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: CyberShieldColors.surfaceContainerHighest,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  flagCode,
-                                  style: CyberShieldTheme.labelBadge(
-                                    color: visual == _HubVisualState.connecting
-                                        ? CyberShieldColors.secondaryContainer
-                                        : CyberShieldColors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(isLocal ? 'Your IP: $ip' : 'IP: $ip', style: CyberShieldTheme.labelCode()),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: CyberShieldColors.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.speed,
-                          size: 16,
-                          color: visual == _HubVisualState.disconnected
-                              ? CyberShieldColors.onSurfaceVariant
-                              : CyberShieldColors.secondaryContainer,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '—',
-                          style: CyberShieldTheme.labelCode(
-                            color: visual == _HubVisualState.disconnected
-                                ? CyberShieldColors.onSurfaceVariant
-                                : CyberShieldColors.onSurface,
-                            weight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+              locationRow,
             ],
           ),
         );

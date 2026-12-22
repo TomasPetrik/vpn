@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../debug/screenshot_demo.dart';
 import '../../device/domain/device_repository.dart';
 import '../../device/domain/vpn_peer_config.dart';
 import '../domain/tunnel_latency_probe.dart';
@@ -173,16 +174,24 @@ class VpnConnectCubit extends Cubit<VpnConnectState> {
     required VpnUsageStatsStore usageStatsStore,
     TunnelLatencyProbe? latencyProbe,
     Duration latencyInterval = const Duration(seconds: 3),
+    bool screenshotMode = false,
   })  : _deviceRepository = deviceRepository,
         _vpnEngine = vpnEngine,
         _usageStatsStore = usageStatsStore,
         _latencyProbe = latencyProbe ?? const TcpTunnelLatencyProbe(),
         _latencyInterval = latencyInterval,
+        _screenshotMode = screenshotMode,
         super(VpnConnectState.initial()) {
+    if (_screenshotMode) {
+      _bootstrapping = false;
+      emit(ScreenshotDemo.vpnConnectState());
+      return;
+    }
     _statusSub = _vpnEngine.statusStream().listen(_onStatus);
     unawaited(_bootstrapFromNative());
   }
 
+  final bool _screenshotMode;
   final DeviceRepository _deviceRepository;
   final VpnEngine _vpnEngine;
   final VpnUsageStatsStore _usageStatsStore;
@@ -208,6 +217,10 @@ class VpnConnectCubit extends Cubit<VpnConnectState> {
   }
 
   Future<void> refreshCommittedTotals() async {
+    if (_screenshotMode) {
+      emit(state.copyWith(committedTotals: ScreenshotDemo.committedTotals));
+      return;
+    }
     final totals = await _usageStatsStore.readCommitted();
     if (isClosed) {
       return;
@@ -643,6 +656,9 @@ class VpnConnectCubit extends Cubit<VpnConnectState> {
   }
 
   Future<void> connect() async {
+    if (_screenshotMode) {
+      return;
+    }
     if (state.isBusy || state.isConnected) {
       return;
     }
@@ -786,6 +802,9 @@ class VpnConnectCubit extends Cubit<VpnConnectState> {
   }
 
   Future<void> disconnect() async {
+    if (_screenshotMode) {
+      return;
+    }
     if (state.isBusy) {
       return;
     }
