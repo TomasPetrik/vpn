@@ -12,6 +12,7 @@ import (
 	"github.com/TomasPetrik/vpn/backend/internal/config"
 	"github.com/TomasPetrik/vpn/backend/internal/peer"
 	"github.com/TomasPetrik/vpn/backend/internal/usage"
+	"github.com/TomasPetrik/vpn/backend/internal/wg"
 )
 
 type Handler struct {
@@ -21,6 +22,7 @@ type Handler struct {
 	Tmpl    *LiveTemplates
 	Cfg     *config.Config
 	Peers   *peer.Service
+	WG      wg.Driver
 }
 
 func (h *Handler) LoginForm(w http.ResponseWriter, r *http.Request) {

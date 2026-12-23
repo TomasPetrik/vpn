@@ -19,7 +19,7 @@ If you use **Send diagnostic data** in Settings, the app uploads a support repor
 - VPN session state (connected/disconnected, peer server country/name, latency estimate, session byte counters);
 - the public IP our API observes for that upload (and approximate country derived from that IP, when available).
 
-We use these reports only to troubleshoot connectivity and support requests. They are **not** browsing history, DNS logs, or VPN packet payloads. Reports are stored on our servers linked to the device record until you request deletion or we purge them as part of ordinary retention.
+We use these reports only to troubleshoot connectivity and support requests. They are **not** browsing history, DNS logs, or VPN packet payloads. Reports are stored on our servers linked to the device record for up to **30 days**, until you request deletion, or until the device record is removed under our retention rules (see §8).
 
 ## Adjust §3.4 last sentence
 
@@ -47,9 +47,7 @@ Add bullet:
 
 Add bullets aligned with operations:
 
-> - Device and peer records are kept until you request deletion (subject to legal retention needs).
-> - Peer traffic sample counters used for capacity charts are retained for up to 365 days.
-> - Diagnostic reports you submit are kept with the device record for support; they are deleted or anonymized when the device record is deleted, or earlier if we purge old reports.
+> See live `privacy_policy.md` §8 (30-day IP/diagnostics, 12-month inactive device deletion, 365-day peer samples).
 
 Also state: **We aim to respond to deletion requests within 30 days.**
 

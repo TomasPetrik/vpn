@@ -76,27 +76,33 @@ class _VpnPrivacyDisclosureSheet extends StatelessWidget {
                     _Bullet(
                       title: 'What we collect',
                       body:
-                          'Anonymous device registration, device/app metadata, '
-                          'VPN public key, and technical connection stats '
-                          '(handshake / byte counters). Optional diagnostic '
-                          'reports only if you send them from Settings.',
+                          'Account-free device registration (installation ID), '
+                          'device and app metadata, VPN public key, the public IP '
+                          'and approximate country when you contact our API, and '
+                          'connection stats (handshakes and byte counters). While '
+                          'the VPN is on, DNS is resolved via Cloudflare DNS '
+                          '(1.1.1.1); Cloudflare sees our server as the source. '
+                          'Optional diagnostic reports only if you send them from '
+                          'Settings.',
                     ),
                     const SizedBox(height: 12),
                     _Bullet(
                       title: 'How we use it',
                       body:
-                          'To provide the VPN, keep the service secure, enforce '
-                          'required app updates, and prevent abuse.',
+                          'To provide and secure the VPN from our server in '
+                          'Germany, enforce required app updates, and prevent '
+                          'abuse.',
                     ),
                     const SizedBox(height: 12),
                     _Bullet(
-                      title: 'What we do not do',
+                      title: 'VPN data commitment',
                       body:
-                          'We do not sell your data. We do not use VPN traffic '
-                          'content for advertising. We do not disclose VPN '
-                          'traffic content to third parties for advertising or '
-                          'marketing. We do not keep browsing-history or DNS '
-                          'content logs of tunneled traffic.',
+                          'We do not sell, use, or disclose to third parties '
+                          'user data obtained through the VPN for any purpose '
+                          'other than providing and securing the service. We do '
+                          'not keep browsing, DNS, or content logs of tunneled '
+                          'traffic. Retention (IP, stats, diagnostics) is limited '
+                          'as in the Privacy Policy.',
                     ),
                     const SizedBox(height: 16),
                     TextButton(

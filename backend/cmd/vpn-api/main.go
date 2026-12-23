@@ -21,6 +21,7 @@ import (
 	"github.com/TomasPetrik/vpn/backend/internal/httpapi"
 	"github.com/TomasPetrik/vpn/backend/internal/maintenance"
 	"github.com/TomasPetrik/vpn/backend/internal/peer"
+	"github.com/TomasPetrik/vpn/backend/internal/retention"
 	"github.com/TomasPetrik/vpn/backend/internal/serverinfo"
 	wgpkg "github.com/TomasPetrik/vpn/backend/internal/wg"
 )
@@ -86,8 +87,8 @@ func runMigrate(log *slog.Logger) error {
 }
 
 func runMaintenance(log *slog.Logger, args []string) error {
-	if len(args) < 1 || args[0] != "merge-duplicate-models" {
-		return fmt.Errorf("usage: vpn-api maintenance merge-duplicate-models [--apply]")
+	if len(args) < 1 {
+		return fmt.Errorf("usage: vpn-api maintenance <merge-duplicate-models|purge-retention> [--apply]")
 	}
 	apply := false
 	for _, a := range args[1:] {
@@ -105,7 +106,20 @@ func runMaintenance(log *slog.Logger, args []string) error {
 	if !apply {
 		log.Info("dry-run only; pass --apply to mutate")
 	}
-	return maintenance.MergeDuplicateModels(ctx, sqlDB, wgDriver, log, apply)
+	switch args[0] {
+	case "merge-duplicate-models":
+		return maintenance.MergeDuplicateModels(ctx, sqlDB, wgDriver, log, apply)
+	case "purge-retention":
+		pol, err := retention.Load(ctx, sqlDB)
+		if err != nil {
+			log.Warn("retention policy load", "err", err)
+			pol = retention.DefaultPolicy()
+		}
+		_, err = maintenance.PurgeRetention(ctx, sqlDB, wgDriver, log, apply, pol)
+		return err
+	default:
+		return fmt.Errorf("usage: vpn-api maintenance <merge-duplicate-models|purge-retention> [--apply]")
+	}
 }
 
 func runAdminCreate(log *slog.Logger, username string) error {
@@ -172,7 +186,7 @@ func runServe(log *slog.Logger) error {
 	peerSvc := &peer.Service{DB: sqlDB, Cfg: &cfg, WG: wgDriver}
 	peerH := &peer.Handler{Service: peerSvc}
 	adminStore := &admin.Store{DB: sqlDB}
-	adminH := &admin.Handler{Store: adminStore, DB: sqlDB, Updates: updateSvc, Tmpl: tmpl, Cfg: &cfg, Peers: peerSvc}
+	adminH := &admin.Handler{Store: adminStore, DB: sqlDB, Updates: updateSvc, Tmpl: tmpl, Cfg: &cfg, Peers: peerSvc, WG: wgDriver}
 
 	if err := peerSvc.EnsureServer(context.Background()); err != nil {
 		return fmt.Errorf("seed vpn server: %w", err)
@@ -182,6 +196,7 @@ func runServe(log *slog.Logger) error {
 	defer statsCancel()
 	peerSvc.PrepareHourlyRollup(statsCtx, log)
 	peerSvc.StartStatsLoop(statsCtx, log, 15*time.Second)
+	maintenance.StartRetentionLoop(statsCtx, sqlDB, wgDriver, log, 24*time.Hour)
 	if n, err := peerSvc.SyncStats(context.Background()); err != nil {
 		log.Warn("initial peer stats sync", "err", err)
 	} else {
@@ -227,6 +242,9 @@ func runServe(log *slog.Logger) error {
 	mux.Handle("POST /admin/users/{id}/limits", adminH.RequireAuth(http.HandlerFunc(adminH.UserLimitsPost)))
 	mux.Handle("POST /admin/devices/{id}/limits", adminH.RequireAuth(http.HandlerFunc(adminH.DeviceLimitsPost)))
 	mux.Handle("GET /admin/service", adminH.RequireAuth(http.HandlerFunc(adminH.ServiceCheck)))
+	mux.Handle("GET /admin/maintenance", adminH.RequireAuth(http.HandlerFunc(adminH.MaintenanceGet)))
+	mux.Handle("POST /admin/maintenance", adminH.RequireAuth(http.HandlerFunc(adminH.MaintenancePost)))
+	mux.Handle("GET /admin/maintenance/logs", adminH.RequireAuth(http.HandlerFunc(adminH.MaintenanceLogDownload)))
 	mux.Handle("GET /admin/database", adminH.RequireAuth(http.HandlerFunc(adminH.DatabaseIndex)))
 	mux.Handle("GET /admin/database/{table}", adminH.RequireAuth(http.HandlerFunc(adminH.DatabaseTable)))
 

@@ -1,18 +1,18 @@
 # Privacy Policy
 
-**Effective date:** 19 November 2026  
-**Last updated:** 21 November 2026  
+**Effective date:** 23 December 2026  
+**Last updated:** 23 December 2026  
 **Service:** PetrikVPN mobile application (iOS and Android)  
 **Operator:** Petrixon (“we”, “us”, “our”)  
 **Privacy contact:** info@petrixon.com
 
-> **VPN privacy commitment (Apple App Store Guideline 5.4).** We do not sell user data obtained through the VPN. We do not use VPN traffic content for advertising, analytics products, or other commercial purposes. We do not disclose user data obtained through the VPN to third parties for any purpose. Our VPN servers are operated by us; infrastructure hosting is under our control and instructions.
+> **VPN privacy commitment (Apple App Store Guideline 5.4).** We do not sell, use, or disclose to third parties user data obtained through the VPN for any purpose other than providing and securing the VPN service. The infrastructure providers we rely on are listed in Section 7. We otherwise disclose data only when required by law.
 
 ## 1. Who we are
 
 PetrikVPN is operated by Petrixon. For privacy questions, data-access requests, or deletion requests, email **info@petrixon.com**.
 
-The VPN service runs on servers we operate and control. Locations may change as we add capacity.
+Our VPN server is currently located in **Germany**. We will update this policy if we add other locations.
 
 ## 2. Scope and no accounts / no purchases
 
@@ -22,7 +22,7 @@ This Privacy Policy applies to the PetrikVPN mobile apps and the related VPN API
 - does not offer in-app purchases, subscriptions, or payments;
 - does not include advertising SDKs or third-party marketing analytics SDKs.
 
-On first launch the app silently creates an anonymous device registration so we can provision a VPN configuration for that installation. That is not an end-user login account.
+On first launch the app creates an account-free device registration so we can provision a VPN configuration for that installation. That is not an end-user login account.
 
 ## 3. What we collect
 
@@ -30,7 +30,7 @@ We collect only what is needed to run and secure the VPN service.
 
 ### 3.1 Device and app information (sent to our API)
 
-- **Installation ID** — a random UUID created by the app and stored on the device.
+- **Installation ID** — a random UUID or a UUID derived from a device identifier, used to recognize the installation.
 - **Optional device identifier** — when available from the OS/device APIs; on our servers we store only an HMAC hash of it, never the raw value.
 - **Platform** — Android or iOS.
 - **Device metadata** — manufacturer, model, OS version, and whether the device reports as physical.
@@ -53,7 +53,7 @@ The app may keep local connection statistics and preferences on the device (for 
 
 ### 3.5 Limited server / API operational data
 
-Our reverse proxy and API may process standard technical request metadata needed for security and reliability (for example IP address used to reach the API, approximate time, and rate-limiting signals). We may store the public IP used to reach our API (`last_client_ip`) and an approximate country code derived from that IP (`last_client_country`) on the device record for security, abuse prevention, and support. We do not use this to build advertising profiles.
+Our reverse proxy and API may process standard technical request metadata needed for security and reliability (for example IP address used to reach the API, approximate time, and rate-limiting signals). We store the public IP address and approximate country on your device record for security, abuse prevention, and support. We do not use this to build advertising profiles.
 
 ### 3.6 What we do not collect
 
@@ -64,27 +64,27 @@ Our reverse proxy and API may process standard technical request metadata needed
 
 ### 3.7 Voluntary diagnostic reports
 
-If you use **Send diagnostic data** in Settings, the app uploads a support report associated with your anonymous device registration. A report may include:
+If you use **Send diagnostic data** in Settings, the app uploads a support report associated with your account-free device registration. A report may include:
 
-- recent in-app connect / tunnel log lines (the same technical log visible in developer builds);
+- recent in-app connect / tunnel log lines;
 - app version and build;
 - device metadata already described in §3.1 (platform, model, OS, installation ID);
 - VPN session state (connected/disconnected, peer server country/name, latency estimate, session byte counters);
 - the public IP our API observes for that upload (and approximate country derived from that IP, when available).
 
-We use these reports only to troubleshoot connectivity and support requests. They are **not** browsing history, DNS logs, or VPN packet payloads. Reports are stored on our servers linked to the device record until you request deletion or we purge them as part of ordinary retention.
+We use these reports only to troubleshoot connectivity and support requests. They are **not** browsing history, DNS logs, or VPN packet payloads. Reports are stored on our servers linked to the device record for up to **30 days**, until you request deletion, or until the device record is removed under our retention rules below.
 
 ## 4. VPN traffic and what we do not log
 
-When the VPN is connected, your device’s IP traffic is encrypted from the device to our VPN server (encrypted tunnel over a WebSocket/TLS transport) and then forwarded to the public internet.
+PetrikVPN uses the **WireGuard** protocol over a **WebSocket/TLS** transport to create an encrypted tunnel between your device and our VPN server in Germany. When the VPN is connected, your device’s IP traffic is encrypted through that tunnel and then forwarded to the public internet.
 
-For VPN-tunneled traffic we do not intentionally keep:
+For VPN-tunneled traffic we do not keep:
 
 - destination website or IP browsing history logs;
 - DNS query logs of tunneled traffic;
 - packet payloads / content of your communications.
 
-Aggregated or ephemeral peer counters (handshake / byte totals) may exist for capacity and abuse handling. They are not sold and are not used for advertising.
+We keep per-device connection counters (handshake times and byte totals) as described in Sections 3.3 and 8. They are not sold and are not used for advertising.
 
 ## 5. How we use data
 
@@ -108,20 +108,28 @@ Where GDPR (or UK GDPR) applies, we process data based on:
 
 ## 7. Sharing and processors
 
-We do not sell personal data. We do not share VPN traffic content with third parties for advertising or analytics. We may use infrastructure providers that host servers or deliver connectivity strictly as processors/subprocessors under our instructions (for example a VPS hosting provider). Those providers should not use your data for their own marketing.
+We do not sell user data obtained through the VPN, and we do not share it with advertisers, analytics companies or data brokers. We rely on these providers solely to operate the service:
 
-We may disclose information if required by applicable law, regulation, legal process, or governmental request, or to protect the rights, safety, and integrity of the service.
+- **Hostinger:** hosts our VPN server and API in **Germany**, where service data is stored.
+- **Cloudflare DNS (1.1.1.1):** resolves DNS queries while the VPN is on. Cloudflare sees our VPN server's IP address as the source, not yours. We do not log these queries.
+- **Websupport:** hosts petrixon.com and our email. It does not host the VPN service.
 
-Apple App Store and Google Play are independent platforms. Their processing of developer account, review, and distribution data is governed by Apple’s and Google’s own policies.
+We otherwise disclose data only when required by applicable law or a binding legal request.
+
+Apple and Google process app store data under their own policies.
 
 ## 8. Retention
 
-- Device and peer records are kept until you request deletion (subject to legal retention needs).
-- Peer traffic sample counters used for capacity charts are retained for up to **365 days**.
-- Diagnostic reports you submit are kept with the device record for support; they are deleted or anonymized when the device record is deleted, or earlier if we purge old reports.
-- Local on-device data is removed when you uninstall the app (platform behavior applies).
+We keep data only as long as needed for the purposes in this policy.
 
-We aim to respond to deletion requests within **30 days**.
+- **Client IP and country on the device record** — kept while the device is in active use (updated when the app talks to our API). If the device has not contacted our API for **30 days**, we clear these fields.
+- **Voluntary diagnostic reports** — up to **30 days**, then deleted automatically.
+- **Account-free device and VPN peer records** — kept while you use the service. If a device has not contacted our API for **12 months**, we delete the device registration, its peer configuration, and related server-side records (including usage samples linked to that device). The app may register again on next use.
+- **Peer traffic sample counters** (capacity charts) — up to **365 days**.
+- **Server access logs** (IP address, time, request) — deleted after **14 days** (web server log rotation on our VPS).
+- **Local on-device data** — removed when you uninstall the app, except an identifier in the iOS Keychain, which may remain so the device can be recognized after reinstall.
+
+You may ask us to delete your device record at any time (see §9). We aim to respond to deletion requests within **30 days**. Longer retention may apply only where we have a legal obligation.
 
 ## 9. Your rights and deletion
 
@@ -134,6 +142,8 @@ Because there is no account login, deletion is handled by email or via **Request
 - any device / installation identifiers you can find in the app (if shown), or approximate registration timing and device model to help us locate the record.
 
 We may ask for limited additional information to verify that we are deleting the correct device record. We will not require you to create an account solely to exercise deletion rights.
+
+If we already removed a device record under the **12-month inactivity** rule, there may be nothing left to delete; you can still contact us and we will confirm that.
 
 ## 10. Security
 
@@ -148,17 +158,13 @@ PetrikVPN is not directed at children under 13 (or the higher age required in yo
 
 ## 12. International transfers
 
-Depending on which server you use, your traffic and the limited device metadata described above are processed on infrastructure we operate so we can provide the VPN. Server locations shown in the app may change over time.
+Service data is stored in **Germany**. DNS queries are resolved by Cloudflare's global network and may be processed outside the EEA.
 
-## 13. App Store and Google Play disclosures
-
-Apple App Privacy labels and Google Play Data safety answers are summaries that must match this policy. In short, for the current free build we expect to declare collection of device identifiers / app info / diagnostics-style technical data used for app functionality and account management equivalents (anonymous device registration), not for tracking, and not sold. Update those store forms whenever this policy or the app’s data practices change.
-
-## 14. Changes
+## 13. Changes
 
 We may update this Privacy Policy. The “Last updated” date above will change when we do. Material changes may also be communicated in the app or on petrixon.com/vpn.
 
-## 15. Contact
+## 14. Contact
 
 Privacy questions and deletion requests:  
 Email: **info@petrixon.com**  

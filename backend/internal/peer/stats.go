@@ -4,7 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"log/slog"
+	"strconv"
 	"time"
+
+	"github.com/TomasPetrik/vpn/backend/internal/retention"
 )
 
 // SyncStats copies live WireGuard peer counters from the kernel into MySQL,
@@ -95,12 +98,29 @@ func (s *Service) pruneStats(ctx context.Context, now time.Time) {
 	s.lastPrune = now
 	s.pruneMu.Unlock()
 
+	days := 365
+	if pol, err := retention.Load(ctx, s.DB); err == nil && pol.PeerStatsDays > 0 {
+		days = pol.PeerStatsDays
+	}
+	daySQL := strconv.Itoa(days)
 	_, _ = s.DB.ExecContext(ctx, `
 		DELETE FROM peer_stats_samples
-		WHERE sampled_at < UTC_TIMESTAMP(6) - INTERVAL 365 DAY`)
+		WHERE sampled_at < UTC_TIMESTAMP(6) - INTERVAL `+daySQL+` DAY`)
 	_, _ = s.DB.ExecContext(ctx, `
 		DELETE FROM peer_stats_hourly
-		WHERE hour_start < UTC_TIMESTAMP() - INTERVAL 365 DAY`)
+		WHERE hour_start < UTC_TIMESTAMP() - INTERVAL `+daySQL+` DAY`)
+}
+
+// PruneStatsNow drops old peer samples immediately (admin action).
+func (s *Service) PruneStatsNow(ctx context.Context) error {
+	if s.DB == nil {
+		return nil
+	}
+	s.pruneMu.Lock()
+	s.lastPrune = time.Time{}
+	s.pruneMu.Unlock()
+	s.pruneStats(ctx, time.Now().UTC())
+	return nil
 }
 
 func deltaBytes(prev, cur uint64) uint64 {

@@ -1,0 +1,140 @@
+{{template "header" .}}
+<div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem;margin-bottom:.75rem">
+  <div>
+    <h1>Maintenance</h1>
+    <p class="page-intro" style="margin-bottom:0">Retention policy, access logs, and one-click jobs. Settings apply to the daily purge loop and peer stats pruning.</p>
+  </div>
+</div>
+
+{{if .View.Notice}}
+<p class="muted" style="margin:0 0 1rem;color:#1a7f37">{{.View.Notice}}</p>
+{{end}}
+{{if .View.Error}}
+<p class="muted" style="margin:0 0 1rem;color:#b42318">{{.View.Error}}</p>
+{{end}}
+
+<div class="card" style="max-width:none;margin-bottom:1rem">
+  <h2>Automatic deletion policy</h2>
+  <p class="muted" style="margin:0 0 .85rem;font-size:.85rem">Saved values are used by the background job (every 24h) and manual runs below. Empty fields are not allowed.</p>
+  <form method="post" action="/admin/maintenance" class="limits-form">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="action" value="save_policy">
+    <div class="limits-grid" style="grid-template-columns:repeat(auto-fill,minmax(10rem,1fr))">
+      <label>Client IP (days)
+        <input name="client_ip_days" value="{{.View.Policy.ClientIPDays}}" inputmode="numeric" required>
+      </label>
+      <label>Diagnostics (days)
+        <input name="diagnostics_days" value="{{.View.Policy.DiagnosticsDays}}" inputmode="numeric" required>
+      </label>
+      <label>Inactive device (months)
+        <input name="inactive_device_months" value="{{.View.Policy.InactiveDeviceMonths}}" inputmode="numeric" required>
+      </label>
+      <label>Peer stats samples (days)
+        <input name="peer_stats_days" value="{{.View.Policy.PeerStatsDays}}" inputmode="numeric" required>
+      </label>
+      <label>Access logs on host (days)
+        <input name="access_log_rotate_days" value="{{.View.Policy.AccessLogRotateDays}}" inputmode="numeric" required>
+      </label>
+    </div>
+    <button type="submit" class="btn">Save retention policy</button>
+  </form>
+  <p class="muted" style="margin:.85rem 0 0;font-size:.8rem">
+    Host logrotate now: Apache <code>rotate {{if .View.HostApacheRotate}}{{.View.HostApacheRotate}}{{else}}—{{end}}</code>,
+    Nginx <code>rotate {{if .View.HostNginxRotate}}{{.View.HostNginxRotate}}{{else}}—{{end}}</code>.
+    After changing access log days, save then sync to the host.
+  </p>
+  <form method="post" action="/admin/maintenance" style="margin-top:.65rem">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="action" value="sync_logrotate">
+    <button type="submit" class="btn outline">Apply access log rotation on host</button>
+  </form>
+</div>
+
+<div class="card" style="max-width:none;margin-bottom:1rem">
+  <h2>Access logs (rotated files)</h2>
+  <p class="muted" style="margin:0 0 .75rem;font-size:.85rem">{{.View.LogFiles}} files · {{.View.LogsTotal}} total on disk</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Group</th><th>File</th><th>Size</th><th>Modified</th><th></th></tr>
+      </thead>
+      <tbody>
+        {{range .View.Logs}}
+        <tr>
+          <td>{{.Group}}</td>
+          <td><code>{{.Name}}</code></td>
+          <td>{{.Size}}</td>
+          <td>{{.ModTime}}</td>
+          <td><a class="btn outline sm" href="/admin/maintenance/logs?file={{.Name}}">Download</a></td>
+        </tr>
+        {{else}}
+        <tr><td colspan="5" class="muted">No radarcut access/error logs readable from this process (expected only on the VPN VPS).</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card" style="max-width:none">
+  <h2>Actions</h2>
+  <p class="muted" style="margin:0 0 .85rem;font-size:.85rem">Dry run logs counts only. Apply mutates data — merge duplicates is a one-shot cleanup for early installs.</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Job</th><th></th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Retention purge</strong><div class="muted">Clear stale IPs, old diagnostics, inactive devices (uses policy above)</div></td>
+          <td style="white-space:nowrap">
+            <form method="post" action="/admin/maintenance" style="display:inline">
+              <input type="hidden" name="csrf" value="{{.CSRF}}">
+              <input type="hidden" name="action" value="purge_dry">
+              <button type="submit" class="btn outline sm">Dry run</button>
+            </form>
+            <form method="post" action="/admin/maintenance" style="display:inline;margin-left:.35rem">
+              <input type="hidden" name="csrf" value="{{.CSRF}}">
+              <input type="hidden" name="action" value="purge_apply">
+              <button type="submit" class="btn sm" onclick="return confirm('Run retention purge now?')">Apply</button>
+            </form>
+          </td>
+        </tr>
+        <tr>
+          <td><strong>Prune peer stats</strong><div class="muted">Delete sample/hourly rows older than peer stats retention days</div></td>
+          <td>
+            <form method="post" action="/admin/maintenance">
+              <input type="hidden" name="csrf" value="{{.CSRF}}">
+              <input type="hidden" name="action" value="prune_peer_stats">
+              <button type="submit" class="btn sm">Run now</button>
+            </form>
+          </td>
+        </tr>
+        <tr>
+          <td><strong>Merge duplicate device models</strong><div class="muted">One-shot: collapse duplicate model strings per user</div></td>
+          <td style="white-space:nowrap">
+            <form method="post" action="/admin/maintenance" style="display:inline">
+              <input type="hidden" name="csrf" value="{{.CSRF}}">
+              <input type="hidden" name="action" value="merge_dry">
+              <button type="submit" class="btn outline sm">Dry run</button>
+            </form>
+            <form method="post" action="/admin/maintenance" style="display:inline;margin-left:.35rem">
+              <input type="hidden" name="csrf" value="{{.CSRF}}">
+              <input type="hidden" name="action" value="merge_apply">
+              <button type="submit" class="btn sm" onclick="return confirm('Merge duplicates — this deletes devices. Continue?')">Apply</button>
+            </form>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  {{if .View.LastRetentionResult}}
+  <p class="muted" style="margin:1rem 0 0;font-size:.8rem">
+    Last retention result — stale IPs: {{.View.LastRetentionResult.StaleIPDevices}},
+    diagnostics: {{.View.LastRetentionResult.DiagnosticsDeleted}},
+    inactive devices: {{.View.LastRetentionResult.InactiveDevices}},
+    orphan users: {{.View.LastRetentionResult.OrphanUsersDeleted}},
+    WG peers removed: {{.View.LastRetentionResult.WGPeersRemoved}}.
+  </p>
+  {{end}}
+</div>
+{{template "footer" .}}

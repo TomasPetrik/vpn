@@ -16,6 +16,7 @@ class PetrikVpnApp extends StatelessWidget {
     final isDevMode = getIt<AppConfig>().isDevMode;
     return MaterialApp.router(
       title: 'PetrikVPN',
+      debugShowCheckedModeBanner: false,
       theme: CyberShieldTheme.dark(),
       themeMode: ThemeMode.dark,
       routerConfig: router,

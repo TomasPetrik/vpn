@@ -1,7 +1,9 @@
 package admin
 
 import (
+	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -9,6 +11,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/TomasPetrik/vpn/backend/internal/retention"
 )
 
 type serviceTable struct {
@@ -90,7 +94,15 @@ func (h *Handler) loadServiceCheck() serviceCheckView {
 	if n, bytes := backupLeftovers(v.Files); n > 0 {
 		v.Notes = append(v.Notes, strconv.Itoa(n)+" old vpn-api.bak copies use "+humanBytes(bytes)+". The next server deploy deletes them and keeps only the live binary and one rollback.")
 	}
-	v.Notes = append(v.Notes, "Peer samples are one row per device every 15 seconds and are deleted after 365 days. The hourly table is the small copy the console reads. MySQL binary logs on this host expire after 30 days.")
+	pol, _ := retention.Load(context.Background(), h.DB)
+	if pol.ClientIPDays == 0 {
+		pol = retention.DefaultPolicy()
+	}
+	v.Notes = append(v.Notes, fmt.Sprintf(
+		"Automated retention (editable under Maintenance): client IP cleared after %d days; diagnostics after %d days; inactive devices after %d months; peer samples after %d days (daily job). Access logs: policy %d days — apply logrotate sync from Maintenance if the host differs. MySQL binary logs expire after 30 days.",
+		pol.ClientIPDays, pol.DiagnosticsDays, pol.InactiveDeviceMonths, pol.PeerStatsDays, pol.AccessLogRotateDays,
+	))
+	v.Notes = append(v.Notes, "Open Maintenance for retention settings, access log downloads, and purge actions.")
 	return v
 }
 
@@ -187,7 +199,7 @@ func (h *Handler) fillSampleSpan(tables []serviceTable) {
 	for i := range tables {
 		switch tables[i].Name {
 		case "peer_stats_samples":
-			h.fillSpan(&tables[i], "peer_stats_samples", "sampled_at", "Grows with every 15s sample. Rows older than 365 days are deleted.")
+			h.fillSpan(&tables[i], "peer_stats_samples", "sampled_at", "Grows with every 15s sample. Rows older than the peer stats retention policy are deleted.")
 		case "peer_stats_hourly":
 			h.fillSpan(&tables[i], "peer_stats_hourly", "hour_start", "One row per device per hour. This is what Usage and Status read.")
 		}

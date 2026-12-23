@@ -1,0 +1,4 @@
+# Optional: manual or redundant retention run (vpn-api serve also purges daily).
+# Install: cp retention-cron.example /etc/cron.d/vpn-api-retention
+#
+# 15 4 * * * vpnapi set -a && . /etc/vpn-api/env && set +a && /opt/vpn-api/vpn-api maintenance purge-retention --apply >> /var/log/vpn-api/retention.log 2>&1

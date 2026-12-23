@@ -58,7 +58,18 @@ Show **before the first Connect** (not buried in Settings), in plain language:
 ### B2. App Store Connect metadata
 - [ ] Privacy Policy URL: `https://petrixon.com/vpn/privacy/`
 - [ ] (Optional) Privacy Choices / deletion info URL can also point to the privacy page deletion section.
-- [ ] Complete **App Privacy** nutrition labels to match the policy (device ID, product interaction / diagnostics as applicable; **not used for tracking**; **not sold**).
+- [ ] Complete **App Privacy** — do **not** answer “Data Not Collected”. Suggested mapping (verify against your build’s Privacy Report after archive):
+
+| Apple category | Types to declare | Linked to user | Used for tracking | Purposes |
+| --- | --- | --- | --- | --- |
+| Identifiers | **Device ID** (installation ID / hashed device id sent to API) | **Yes** (stored on server with IP and stats on one device record) | **No** | **App Functionality** only |
+| Location | **Coarse Location** (approximate country from public API IP on device record) | **Yes** | **No** | **App Functionality** only |
+| Usage Data | **Other Usage Data** (peer byte/handshake stats, app version/build) | **Yes** | **No** | **App Functionality** only |
+| Diagnostics | **Diagnostics** (voluntary “Send diagnostic data” — connect log + metadata) | **Yes** | **No** | **App Functionality** only |
+
+Set **Tracking** = **No** for the app. Data **not sold**. Encryption in transit = Yes where Apple asks. Do **not** use a separate “Fraud Prevention” purpose if Apple maps security/abuse under App Functionality for your answers.
+
+- [ ] Store description / subtitle: no blanket “no logs”; say we do not keep browsing/DNS/content logs of tunneled traffic, but we store operational data (last API IP, connection stats) per the Privacy Policy.
 - [ ] Age rating questionnaire answered accurately.
 - [ ] Support URL (can be `https://petrixon.com/vpn/` or a mailto support page).
 - [ ] Review notes: explain no accounts, no IAP, anonymous device token, Network Extension usage.
